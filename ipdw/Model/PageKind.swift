@@ -56,6 +56,8 @@ enum PageKind: String, Codable, CaseIterable, Identifiable {
 
 /// 小组件种类
 enum WidgetSlot: String, Codable, CaseIterable, Identifiable {
+    case analog
+    case month
     case time
     case date
     case calendar
@@ -68,6 +70,8 @@ enum WidgetSlot: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .analog:   return "指针"
+        case .month:    return "月历"
         case .time:     return "时间"
         case .date:     return "日期"
         case .calendar: return "日历"
@@ -80,8 +84,10 @@ enum WidgetSlot: String, Codable, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .time:     return "clock"
-        case .date:     return "calendar"
+        case .analog:   return "clock"
+        case .month:    return "calendar"
+        case .time:     return "clock.badge"
+        case .date:     return "calendar.badge.plus"
         case .calendar: return "calendar.badge.clock"
         case .weather:  return "cloud.sun"
         case .battery:  return "battery.75percent"
@@ -97,10 +103,10 @@ struct WidgetStack: Identifiable, Equatable {
     let title: String
     let slots: [WidgetSlot]
 
-    /// 四套预设排列，上下滑动切换
+    /// 四套预设排列，上下滑动切换。第一套对齐官方待机：左指针表盘 + 右月历。
     static let presets: [WidgetStack] = [
-        WidgetStack(id: 0, title: "时间 + 日历", slots: [.time, .calendar]),
-        WidgetStack(id: 1, title: "天气 + 时间", slots: [.weather, .time]),
+        WidgetStack(id: 0, title: "指针 + 月历", slots: [.analog, .month]),
+        WidgetStack(id: 1, title: "时间 + 天气", slots: [.time, .weather]),
         WidgetStack(id: 2, title: "单一图片", slots: [.photo]),
         WidgetStack(id: 3, title: "日期 + 电量 + 歌词", slots: [.date, .battery, .lyric])
     ]

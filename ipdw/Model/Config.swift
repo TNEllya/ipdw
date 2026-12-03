@@ -133,6 +133,13 @@ enum Palette {
     static func hairline(_ scheme: ColorScheme) -> Color {
         scheme == .light ? Color.black.opacity(0.10) : Color.white.opacity(0.10)
     }
+
+    /// 月历 / 秒针的强调色。跟官方一致用红，深色下亮一点，浅色下压暗。
+    static func calendarAccent(_ scheme: ColorScheme) -> Color {
+        scheme == .light
+            ? Color(red: 0.82, green: 0.10, blue: 0.10)
+            : Color(red: 1.00, green: 0.27, blue: 0.23)
+    }
 }
 
 /// 用户设置

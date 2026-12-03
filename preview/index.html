@@ -177,7 +177,7 @@
 
   .widgets { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; height: 100%; width: 100%; padding: 0 6vw; }
   .widgets .row { display: flex; gap: 1.6vw; width: 100%; max-width: 1080px; }
-  .wcard { flex: 1; min-height: 30vh; border-radius: 22px; padding: 18px 20px;
+  .wcard { flex: 1; min-height: 34vh; border-radius: 22px; padding: 20px 22px;
     background: rgba(255,255,255,.055); box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
     display: flex; flex-direction: column; justify-content: space-between; }
   body[data-mode="light"] .wcard { background: rgba(15,15,20,.045); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
@@ -226,6 +226,19 @@
   #banner .src { font-size: 11px; font-weight: 600; opacity: .45; display: flex; justify-content: space-between; }
   #banner .ttl { font-size: 13px; font-weight: 600; margin-top: 1px; }
   #banner .body { font-size: 12px; opacity: .8; margin-top: 1px; }
+  /* ---------- v0.5：官方同款小组件（指针表盘 + 月历），字体加粗 ---------- */
+  .wcard .cap { font-weight: 700; }
+  .wcard .big { font-weight: 600; }
+  .dialwrap { flex: 1; display: grid; place-items: center; padding-top: 4px; }
+  .dial { height: 31vh; width: auto; color: var(--tint); }
+  .month { flex: 1; display: flex; flex-direction: column; padding-top: 2px; }
+  .month .mname { color: #ff443b; font-weight: 700; font-size: 17px; letter-spacing: .02em; margin-bottom: 12px; }
+  body[data-mode="light"] .month .mname { color: #d01a1a; }
+  .month .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px 0; align-items: center; justify-items: center; }
+  .month .mgrid span { font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .month .mgrid .wd { font-size: 11px; font-weight: 700; opacity: .45; }
+  .month .mgrid .today { width: 22px; height: 22px; line-height: 22px; border-radius: 50%; background: #ff443b; color: #fff; font-weight: 700; text-align: center; }
+  body[data-mode="light"] .month .mgrid .today { background: #d01a1a; }
 </style>
 </head>
 <body>
@@ -412,13 +425,66 @@ function renderClock() {
 
 // ---------- v0.4：四页 + 小组件 + 照片 + 歌词 + 横幅 ----------
 const STACKS = [
-  { title: '时间 + 日历', slots: ['time', 'calendar'] },
-  { title: '天气 + 时间', slots: ['weather', 'time'] },
+  { title: '指针 + 月历', slots: ['analog', 'month'] },
+  { title: '时间 + 天气', slots: ['time', 'weather'] },
   { title: '单一图片', slots: ['photo'] },
   { title: '日期 + 电量 + 歌词', slots: ['date', 'battery', 'lyric'] }
 ];
 
+const MONTHS = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE',
+                'JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+
+function dialSVG() {
+  const now = new Date();
+  const s = now.getSeconds(), m = now.getMinutes(), h = now.getHours();
+  const aS = s / 60 * 360, aM = (m + s / 60) / 60 * 360, aH = ((h % 12) + m / 60) / 12 * 360;
+
+  let ticks = '';
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    ticks += `<line x1="0" y1="${major ? -82 : -88}" x2="0" y2="-96"
+      stroke="currentColor" stroke-opacity="${major ? .55 : .26}"
+      stroke-width="${major ? 2.2 : 1.2}" stroke-linecap="round"
+      transform="rotate(${i * 6})"/>`;
+  }
+
+  let nums = '';
+  for (let n = 1; n <= 12; n++) {
+    const ang = n / 12 * 2 * Math.PI - Math.PI / 2;
+    const x = (Math.cos(ang) * 68).toFixed(1), y = (Math.sin(ang) * 68).toFixed(1);
+    nums += `<text x="${x}" y="${y}" fill="currentColor" fill-opacity=".92" font-size="19"
+      font-weight="700" text-anchor="middle" dominant-baseline="central">${n}</text>`;
+  }
+
+  return `<svg viewBox="-110 -110 220 220" class="dial" fill="none">
+    ${ticks}${nums}
+    <line transform="rotate(${aH})" y1="8" y2="-52" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+    <line transform="rotate(${aM})" y1="9" y2="-78" stroke="currentColor" stroke-width="6.5" stroke-linecap="round"/>
+    <line transform="rotate(${aS})" y1="15" y2="-84" stroke="#ff443b" stroke-width="2.2" stroke-linecap="round"/>
+    <circle r="4.2" fill="#ff443b"/>
+  </svg>`;
+}
+
+function monthHTML() {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const today = now.getDate();
+
+  let grid = '';
+  ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(d => { grid += `<span class="wd">${d}</span>`; });
+  for (let i = 0; i < first; i++) grid += '<span></span>';
+  for (let d = 1; d <= days; d++) grid += `<span class="${d === today ? 'today' : ''}">${d}</span>`;
+
+  return `<div class="month">
+    <div class="mname">${MONTHS[now.getMonth()]}</div>
+    <div class="mgrid">${grid}</div>
+  </div>`;
+}
+
 function wcard(slot, t, dl) {
+  if (slot === 'analog') return `<div class="wcard"><div class="dialwrap">${dialSVG()}</div></div>`;
+  if (slot === 'month') return `<div class="wcard">${monthHTML()}</div>`;
   const cap = { time: '时间', date: '日期', calendar: '日历', weather: '天气', battery: '电量', photo: '图片', lyric: '歌词' }[slot];
   if (slot === 'time') return `<div class="wcard"><div class="cap">时间</div><div><div class="big">${t.hour}:${t.minute}</div><div class="mid">${dl.w} · ${dl.d}</div></div></div>`;
   if (slot === 'date') return `<div class="wcard"><div class="cap">日期</div><div><div class="mid">${dl.d}</div><div class="big">${new Date().getDate()}</div><div class="mid">${dl.w}</div></div></div>`;
