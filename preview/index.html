@@ -169,6 +169,63 @@
   #sheet .sw.on { background: #34c759; }
   #sheet .sw.on i { left: 20px; }
   #sheet .sub { font-size: 12px; opacity: .55; margin-top: 2px; }
+  /* ---------- v0.4：分页 / 小组件 / 照片 / 歌词 / 通知横幅 ---------- */
+  #dots { position: fixed; bottom: 2.4vh; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; z-index: 4; opacity: .55; }
+  #dots i { width: 5px; height: 5px; border-radius: 999px; background: var(--tint); opacity: .28; transition: all .3s ease; }
+  #dots i.on { width: 16px; opacity: .62; }
+
+  .widgets { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; height: 100%; width: 100%; padding: 0 6vw; }
+  .widgets .row { display: flex; gap: 1.6vw; width: 100%; max-width: 1080px; }
+  .wcard { flex: 1; min-height: 30vh; border-radius: 22px; padding: 18px 20px;
+    background: rgba(255,255,255,.055); box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
+    display: flex; flex-direction: column; justify-content: space-between; }
+  body[data-mode="light"] .wcard { background: rgba(15,15,20,.045); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
+  .wcard .cap { font-size: 11px; font-weight: 600; opacity: .45; letter-spacing: .02em; }
+  .wcard .big { font-size: 44px; font-weight: 300; letter-spacing: -.02em; line-height: 1; }
+  .wcard .mid { font-size: 13px; opacity: .5; margin-top: 6px; }
+  .wcard .bar { height: 4px; border-radius: 999px; background: currentColor; opacity: .16; margin-top: 10px; position: relative; }
+  .wcard .bar b { position: absolute; inset: 0 auto 0 0; width: 62%; border-radius: 999px; background: currentColor; opacity: .62; }
+  .wcard .thumb { flex: 1; border-radius: 14px; background: rgba(255,255,255,.06); display: grid; place-items: center; font-size: 12px; opacity: .5; margin-top: 10px; }
+  .stackdots { display: flex; gap: 6px; }
+  .stackdots i { width: 5px; height: 4px; border-radius: 999px; background: var(--tint); opacity: .2; }
+  .stackdots i.on { width: 14px; opacity: .55; }
+
+  .photopage { position: fixed; inset: 0; }
+  .photopage .art { position: absolute; inset: 0; background: #1d2a2f; }
+  .photopage .art i { position: absolute; display: block; border-radius: 26px; }
+  .photopage .stamp { position: absolute; left: 5vw; bottom: 9vh; padding: 10px 16px; border-radius: 14px;
+    background: rgba(0,0,0,.32); color: #fff; }
+  .photopage .stamp .t { font-size: 46px; font-weight: 300; line-height: 1; letter-spacing: -.02em; }
+  .photopage .stamp .d { font-size: 12px; opacity: .65; margin-top: 2px; }
+
+  .lyricspage { display: flex; flex-direction: column; height: 100%; padding: 4vh 5vw 6vh; }
+  .lyricspage .head { display: flex; justify-content: space-between; align-items: baseline; }
+  .lyricspage .head .t { font-size: 15px; font-weight: 600; }
+  .lyricspage .head .s { font-size: 11px; opacity: .45; margin-top: 2px; }
+  .lyricspage .lines { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1.6vh; overflow: hidden; }
+  .lyricspage .line { font-size: 20px; opacity: .3; transition: all .4s ease; }
+  .lyricspage .line.on { font-size: 30px; font-weight: 600; opacity: .95; }
+  .lyricspage .foot { display: flex; align-items: center; gap: 14px; }
+  .lyricspage .foot .prog { flex: 1; height: 3px; border-radius: 999px; background: currentColor; opacity: .16; position: relative; }
+  .lyricspage .foot .prog b { position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: 999px; background: currentColor; opacity: .55; }
+  .lyricspage .foot .time { font-size: 12px; opacity: .45; font-variant-numeric: tabular-nums; }
+
+  #banner { position: fixed; top: 1.6vh; left: 50%; transform: translateX(-50%); z-index: 8;
+    display: none; align-items: flex-start; gap: 10px; width: min(460px, 76vw);
+    padding: 11px 14px; border-radius: 18px;
+    background: rgba(28,28,30,.97); color: #f2f2f7;
+    box-shadow: 0 12px 34px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.10); }
+  body[data-mode="light"] #banner { background: rgba(250,250,252,.98); color: #111;
+    box-shadow: 0 12px 34px rgba(0,0,0,.18), inset 0 0 0 1px rgba(0,0,0,.10); }
+  #banner.on { display: flex; animation: drop .46s cubic-bezier(.22,1.2,.36,1) both; }
+  @keyframes drop { from { opacity: 0; transform: translate(-50%,-16px) scale(.98); } to { opacity: 1; transform: translate(-50%,0) scale(1); } }
+  #banner .ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    background: rgba(120,120,128,.22); font-size: 13px; flex: none; }
+  #banner .txt { flex: 1; min-width: 0; }
+  #banner .src { font-size: 11px; font-weight: 600; opacity: .45; display: flex; justify-content: space-between; }
+  #banner .ttl { font-size: 13px; font-weight: 600; margin-top: 1px; }
+  #banner .body { font-size: 12px; opacity: .8; margin-top: 1px; }
 </style>
 </head>
 <body>
@@ -178,6 +235,17 @@
   <div class="pill">⚡ 72%</div>
   <button class="gear" id="gear" title="设置">⚙︎</button>
 </div>
+
+
+<div id="banner">
+  <div class="ic">🔔</div>
+  <div class="txt">
+    <div class="src"><span id="bannerSrc">通知</span><span>现在</span></div>
+    <div class="ttl" id="bannerTitle">提醒事项</div>
+    <div class="body" id="bannerBody">该起来走两分钟了，顺便喝口水。</div>
+  </div>
+</div>
+<div id="dots"><i class="on"></i><i></i><i></i><i></i></div>
 
 <div id="sheet">
   <div class="panel">
@@ -210,6 +278,11 @@
 <div id="hint">轻点屏幕显示控制条</div>
 
 <div id="bar">
+  <button data-page="clock" title="时钟">时钟</button>
+  <button data-page="widgets" title="小组件">组件</button>
+  <button data-page="photo" title="照片">照片</button>
+  <button data-page="lyrics" title="歌词">歌词</button>
+  <span class="sep"></span>
   <button data-face="digital" title="数字">数字</button>
   <button data-face="flip" title="翻页">翻页</button>
   <button data-face="analog" title="指针">指针</button>
@@ -272,7 +345,7 @@ function dateLine(tz) {
   return { d, w };
 }
 
-function render() {
+function renderClock() {
   const t = parts(undefined);
   const dl = dateLine(undefined);
   const face = state.face;
@@ -335,6 +408,94 @@ function render() {
       </div>`;
   }
 }
+
+
+// ---------- v0.4：四页 + 小组件 + 照片 + 歌词 + 横幅 ----------
+const STACKS = [
+  { title: '时间 + 日历', slots: ['time', 'calendar'] },
+  { title: '天气 + 时间', slots: ['weather', 'time'] },
+  { title: '单一图片', slots: ['photo'] },
+  { title: '日期 + 电量 + 歌词', slots: ['date', 'battery', 'lyric'] }
+];
+
+function wcard(slot, t, dl) {
+  const cap = { time: '时间', date: '日期', calendar: '日历', weather: '天气', battery: '电量', photo: '图片', lyric: '歌词' }[slot];
+  if (slot === 'time') return `<div class="wcard"><div class="cap">时间</div><div><div class="big">${t.hour}:${t.minute}</div><div class="mid">${dl.w} · ${dl.d}</div></div></div>`;
+  if (slot === 'date') return `<div class="wcard"><div class="cap">日期</div><div><div class="mid">${dl.d}</div><div class="big">${new Date().getDate()}</div><div class="mid">${dl.w}</div></div></div>`;
+  if (slot === 'calendar') return `<div class="wcard"><div class="cap">日历 · ${dl.w}</div><div><div class="big">${new Date().getDate()}</div><div class="bar"><b></b></div><div class="mid">本年第 ${dayOfYear()} 天</div></div></div>`;
+  if (slot === 'weather') return `<div class="wcard"><div class="cap">天气</div><div><div class="big">--°</div><div class="mid">在设置里填温度</div></div></div>`;
+  if (slot === 'battery') return `<div class="wcard"><div class="cap">电量</div><div><div class="big">72%</div><div class="bar"><b style="width:72%"></b></div><div class="mid">正在充电</div></div></div>`;
+  if (slot === 'photo') return `<div class="wcard"><div class="cap">图片</div><div class="thumb">在设置里选一张照片</div></div>`;
+  return `<div class="wcard"><div class="cap">歌词</div><div><div class="big" style="font-size:22px;line-height:1.4">左右滑动切换页面</div><div class="mid">歌词模式里可看整段</div></div></div>`;
+}
+
+function dayOfYear() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 0);
+  return Math.floor((now - start) / 86400000);
+}
+
+function renderWidgets() {
+  const t = parts(undefined);
+  const dl = dateLine(undefined);
+  const stack = STACKS[state.stack] || STACKS[0];
+  stage.innerHTML = `
+    <div class="widgets">
+      <div class="row">${stack.slots.map(s => wcard(s, t, dl)).join('')}</div>
+      <div class="stackdots">${STACKS.map((_, i) => `<i class="${i === state.stack ? 'on' : ''}"></i>`).join('')}</div>
+    </div>`;
+}
+
+function renderPhoto() {
+  const t = parts(undefined);
+  const dl = dateLine(undefined);
+  stage.innerHTML = `
+    <div class="photopage">
+      <div class="art">
+        <i style="left:6%;top:12%;width:42%;height:58%;background:#2c4048"></i>
+        <i style="left:44%;top:34%;width:34%;height:44%;background:#39525a"></i>
+        <i style="left:70%;top:16%;width:24%;height:36%;background:#243238"></i>
+      </div>
+      <div class="stamp">
+        <div class="t">${t.hour}:${t.minute}</div>
+        <div class="d">${dl.w} · ${dl.d}</div>
+      </div>
+    </div>`;
+}
+
+const LYRIC_LINES = ['左右滑动切换页面', '上下滑动切换小组件排列', '点播放开始跟词', '这里可以贴你自己的 LRC'];
+
+function renderLyrics() {
+  stage.innerHTML = `
+    <div class="lyricspage">
+      <div class="head">
+        <div><div class="t">歌词</div><div class="s">已载入 ${LYRIC_LINES.length} 行</div></div>
+        <div class="time">0:12</div>
+      </div>
+      <div class="lines">
+        ${LYRIC_LINES.map((l, i) => `<div class="line ${i === 1 ? 'on' : ''}">${l}</div>`).join('')}
+      </div>
+      <div class="foot">
+        <span class="time">0:12</span>
+        <div class="prog"><b></b></div>
+        <span class="time">0:18</span>
+      </div>
+    </div>`;
+}
+
+function renderPage() {
+  if (state.page === 'widgets') return renderWidgets();
+  if (state.page === 'photo') return renderPhoto();
+  if (state.page === 'lyrics') return renderLyrics();
+  return renderClock();
+}
+
+function syncDots() {
+  const order = ['clock', 'widgets', 'photo', 'lyrics'];
+  document.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('on', order[i] === state.page));
+}
+
+let render = renderPage;
 
 function applyTheme() {
   const light = document.body.dataset.mode === 'light';
@@ -426,6 +587,37 @@ setTimeout(() => {
 
   // dataset.mode 在上面的 applyTheme() 之后才写入，这里重新算一次颜色
   applyTheme();
+})();
+
+// 页码点与横幅
+state.page = 'clock';
+state.stack = 0;
+(function pageFromQuery() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('page')) state.page = q.get('page');
+  if (q.get('stack')) state.stack = parseInt(q.get('stack'), 10) || 0;
+
+  const banner = q.get('banner');
+  if (banner === '1' || banner === 'msg') {
+    if (banner === 'msg') {
+      document.getElementById('bannerSrc').textContent = '信息';
+      document.getElementById('bannerTitle').textContent = '张三';
+      document.getElementById('bannerBody').textContent = '晚上七点老地方见，别又迟到。';
+    }
+    const bannerEl = document.getElementById('banner');
+    bannerEl.classList.add('on');
+    if (q.get('anim') === '0') bannerEl.style.animation = 'none';
+  }
+
+  document.querySelectorAll('[data-page]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    state.page = btn.dataset.page;
+    render();
+    syncDots();
+  }));
+
+  render();
+  syncDots();
 })();
 </script>
 </body>

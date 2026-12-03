@@ -25,6 +25,8 @@ struct DigitalClockView: View {
                     Text(snapshot.clockText)
                         .font(.system(size: base, weight: .thin))
                         .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.snappy(duration: 0.26), value: snapshot.clockText)
                         .foregroundStyle(tint)
 
                     HStack(alignment: .firstTextBaseline, spacing: base * 0.045) {
@@ -32,6 +34,8 @@ struct DigitalClockView: View {
                             Text(snapshot.secondText)
                                 .font(.system(size: base * 0.30, weight: .light))
                                 .monospacedDigit()
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(.snappy(duration: 0.22), value: snapshot.secondText)
                                 .foregroundStyle(tint.opacity(0.55))
                         }
 

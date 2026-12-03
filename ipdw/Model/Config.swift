@@ -162,12 +162,34 @@ struct Config: Codable, Equatable {
     /// 世界时钟里显示的时区（最多 4 个）
     var worldCities: [String] = ["Europe/London", "America/New_York", "Asia/Tokyo"]
 
+    /// 当前停在哪个页面（左右滑）
+    var page: PageKind = .clock
+
+    /// 小组件页里的排列编号（上下滑）
+    var widgetStack: Int = 0
+
+    /// 照片页 / 图片小组件用的文件名（存在 Application Support）
+    var photoName: String? = nil
+
+    /// 歌词原文（LRC 或纯文本）
+    var lyrics: String = ""
+
+    /// 天气小组件显示的温度文字（WeatherKit 需要付费账号，这里先手填）
+    var weatherText: String = "--°"
+
+    /// 顶部通知横幅
+    var showBanners: Bool = true
+
+    /// 底部页码点
+    var showPageDots: Bool = true
+
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case face, theme, appearance
         case showSeconds, use24Hour, showDate, showWeekday, showBattery
         case keepAwake, dimOpacity, oledGuard, scale, worldCities
+        case page, widgetStack, photoName, lyrics, weatherText, showBanners, showPageDots
         /// v0.2 及更早版本的字段名，仅用于兼容读取
         case pixelShift
     }
@@ -194,6 +216,14 @@ struct Config: Codable, Equatable {
         oledGuard = try c.decodeIfPresent(Bool.self, forKey: .oledGuard)
             ?? c.decodeIfPresent(Bool.self, forKey: .pixelShift)
             ?? fallback.oledGuard
+
+        page = try c.decodeIfPresent(PageKind.self, forKey: .page) ?? fallback.page
+        widgetStack = try c.decodeIfPresent(Int.self, forKey: .widgetStack) ?? fallback.widgetStack
+        photoName = try c.decodeIfPresent(String.self, forKey: .photoName) ?? fallback.photoName
+        lyrics = try c.decodeIfPresent(String.self, forKey: .lyrics) ?? fallback.lyrics
+        weatherText = try c.decodeIfPresent(String.self, forKey: .weatherText) ?? fallback.weatherText
+        showBanners = try c.decodeIfPresent(Bool.self, forKey: .showBanners) ?? fallback.showBanners
+        showPageDots = try c.decodeIfPresent(Bool.self, forKey: .showPageDots) ?? fallback.showPageDots
     }
 
     // 自定义 init(from:) 会挡住 Decodable 合成，Encodable 也一并手写，
@@ -213,5 +243,12 @@ struct Config: Codable, Equatable {
         try c.encode(oledGuard, forKey: .oledGuard)
         try c.encode(scale, forKey: .scale)
         try c.encode(worldCities, forKey: .worldCities)
+        try c.encode(page, forKey: .page)
+        try c.encode(widgetStack, forKey: .widgetStack)
+        try c.encodeIfPresent(photoName, forKey: .photoName)
+        try c.encode(lyrics, forKey: .lyrics)
+        try c.encode(weatherText, forKey: .weatherText)
+        try c.encode(showBanners, forKey: .showBanners)
+        try c.encode(showPageDots, forKey: .showPageDots)
     }
 }

@@ -2,18 +2,25 @@
 
 自己写一个横向放置、插着电就能当时钟用的待机显示 App。第一版先把「时间」做扎实：数字、翻页、指针、世界时钟四种表盘，配色可换，秒数/24 小时制可切，控制条点一下出、6 秒自动收起，收起后自动暗化并做像素微移防烧屏。右上角常驻一个设置按钮，可切浅色/深色/跟随系统，可关掉「长期显示不休眠」，可单独开关 OLED 防烧屏。
 
+v0.4 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / 歌词」四页之间切换，**上下滑**在小组件页里换排列（时间 + 日历、天气 + 时间、单一图片、日期 + 电量 + 歌词），照片页用系统相册选择器选图，歌词页支持 LRC 逐句同步；顶部还能弹通知 / 信息横幅。翻页、切排列、点按钮都有弹簧动画与触感反馈，配合 `CADisableMinimumFrameDurationOnPhone` 在 ProMotion 屏上跑满 120Hz。
+
 原生待机显示（StandBy）只能在系统锁屏层里跑，第三方 App 拿不到那一层，所以这里的做法是**「前台常亮待机」**：App 在前台时不自动熄屏、隐藏状态栏与小白条、只支持横屏、纯黑底省电。差别和真实限制见下面第 5 节，别指望它能像系统那样息屏后还亮着。
 
 ---
 
-## 1. 当前版本能做到什么（v0.3）
+## 1. 当前版本能做到什么（v0.4）
 
 | 能力 | 说明 |
 | --- | --- |
-| 数字表盘 | 超细字重超大字号，秒单独小字，12/24 小时制，日期 + 星期 |
+| 数字表盘 | 超细字重超大字号，秒单独小字，12/24 小时制，日期 + 星期；数字变化有 `numericText` 过渡 |
 | 翻页表盘 | 上下两半卡片 + 中缝，模仿实体翻页钟；秒可单独显示 |
 | 指针表盘 | Canvas 手绘表圈、60 格刻度、时分秒三针，跟随设备时区 |
 | 世界时钟 | 左侧本地时间，右侧最多 4 个城市（设置里勾选） |
+| 四页分页 | 左右滑：时钟 / 小组件 / 照片 / 歌词，底部页码点，切页有弹簧 + 触感 |
+| 小组件 | 上下滑换 4 套排列：时间+日历、天气+时间、单一图片、日期+电量+歌词 |
+| 照片页 | 系统相册选择器选图（不要权限），角落叠时间，图片本地保存 |
+| 歌词页 | LRC 逐句同步（无时间戳则每行 4 秒），当前行放大高亮、自动滚动，可播放/暂停/重置 |
+| 通知横幅 | 顶部下坠式横幅，4.5 秒自动收起，点上滑或点击关闭；系统通知在前台转成自绘横幅 |
 | 配色 | 曜白 / 琥珀 / 夜红 / 薄荷 / 冰蓝 / 紫雾，每种都有深色、浅色两套色值 |
 | 外观 | 跟随系统 / 浅色 / 深色（`preferredColorScheme`），设置里即时切换 |
 | 设置入口 | 右上角齿轮图标常驻，收起控制条后只是变淡，随时点得到 |
@@ -21,6 +28,7 @@
 | 待机形态 | 只设计横屏（iPhone + iPad 共用比例布局）、隐藏状态栏与 Home 指示条、纯平面背景 |
 | 暗化 | 控制条收起后叠加可调暗化层（0–85%） |
 | 防烧屏 | 每 50 秒位移 ≤3pt + 0.6% 缩放呼吸 + 4.5% 亮度呼吸，可一键开关 |
+| 动画 | 全部 spring（`response 0.36–0.46`），按钮按下回弹，翻页/切排列带触感；已关掉 60Hz 帧率下限 |
 | 电量 | 右上角电量胶囊，充电时显示闪电，模拟器上显示 `--` |
 | 字体 | 全部使用 Apple 系统字体 SF Pro（`.system(size:weight:)`），数字启用等宽数位 |
 | 设置 | JSON 存 `UserDefaults`，容错解码，改动即时落盘 |
@@ -32,23 +40,39 @@ ipdw/
 ├─ ipdw.xcodeproj/            # Xcode 16 工程（文件系统同步组，加文件不用改工程）
 ├─ project.yml                # XcodeGen 备用工程描述（Xcode 15 及更早用这个）
 ├─ ipdw/
-│  ├─ ipdwApp.swift           # @main，注入 Store，外观与常亮跟随设置
+│  ├─ ipdwApp.swift           # @main，注入 Store 与横幅中心，安装通知桥
 │  ├─ Model/
 │  │  ├─ Config.swift         # Appearance / ClockFace / ClockTheme / Palette / Config（Codable）
+│  │  ├─ PageKind.swift       # PageKind / WidgetSlot / WidgetStack（四套预设排列）
 │  │  ├─ SettingsStore.swift  # ObservableObject + UserDefaults 持久化
 │  │  ├─ PowerMonitor.swift   # 电量与充电状态
 │  │  ├─ ClockFormat.swift    # 时间 → 文本（跟随时区/语言）
-│  │  └─ CityCatalog.swift    # 世界时钟城市表（IANA 时区）
+│  │  ├─ CityCatalog.swift    # 世界时钟城市表（IANA 时区）
+│  │  ├─ PhotoStore.swift     # 照片文件读写（Application Support）
+│  │  ├─ Lyrics.swift         # LRC 解析 + 歌词播放时钟
+│  │  ├─ NowPlaying.swift     # 读系统「正在播放」元数据
+│  │  └─ BannerCenter.swift   # 通知队列 + UNUserNotificationCenter 前台桥
 │  ├─ Support/
 │  │  ├─ ScreenKeeper.swift   # 禁熄屏 / 屏幕亮度
-│  │  └─ BurnInGuard.swift    # OLED 防烧屏：位移 / 缩放 / 亮度呼吸曲线
+│  │  ├─ BurnInGuard.swift    # OLED 防烧屏：位移 / 缩放 / 亮度呼吸曲线
+│  │  └─ Haptics.swift        # 轻/中/选择三种触感
 │  ├─ Views/
-│  │  ├─ StandByRootView.swift   # 主界面：图层顺序、右上角入口、控制条、暗化、防烧屏
+│  │  ├─ StandByRootView.swift   # 主界面：图层顺序、右上角入口、控制条、暗化、横幅
+│  │  ├─ StandByPager.swift      # 水平四页（TabView page 样式）
+│  │  ├─ BurnInLayer.swift       # 防烧屏包装层（只作用于当前页）
+│  │  ├─ ClockPage.swift         # 时钟页（自带 1 秒时间线）
 │  │  ├─ ClockStage.swift        # 表盘分发 + 统一内边距
 │  │  ├─ DigitalClockView.swift
 │  │  ├─ FlipClockView.swift
 │  │  ├─ AnalogClockView.swift
 │  │  ├─ WorldClockView.swift
+│  │  ├─ WidgetsPage.swift       # 小组件页 + 排列切换
+│  │  ├─ VerticalPager.swift     # 上下滑分页容器
+│  │  ├─ WidgetCard.swift        # 单张小组件（时间/日期/日历/天气/电量/图片/歌词）
+│  │  ├─ PhotoPage.swift         # 照片页 + PhotosPicker
+│  │  ├─ LyricsPage.swift        # 歌词页（高亮 + 自动滚动 + 进度）
+│  │  ├─ BannerOverlay.swift     # 顶部通知横幅
+│  │  ├─ PageDots.swift          # 底部页码点
 │  │  ├─ BatteryBadge.swift
 │  │  ├─ ControlBar.swift
 │  │  ├─ SettingsButton.swift    # 右上角齿轮
@@ -101,6 +125,16 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 **右上角入口**：`StandByRootView.topOverlay` 里是 `BatteryBadge` + `SettingsButton` 的 HStack，始终挂在最上层。控制条收起时按钮只降到 55% 透明度，而不是隐藏——不然挂机时想改设置还得先把控制条点出来。
 
+**分页与手势**：横向用 `TabView` 的 `.page` 样式——它底层是 UIScrollView，滑动惯性由系统给，比自己写 `DragGesture` 稳。页内上下切换用 `VerticalPager`（`simultaneousGesture` 只吃纵向位移，横向仍然交给外层滚动），阈值是页高的 16%，切换用 `spring(response: 0.44, dampingFraction: 0.86)` 并带 `UISelectionFeedbackGenerator`。
+
+**动画与帧率**：所有过渡统一 spring（0.36–0.46 秒），数字用 `.contentTransition(.numericText())`，按钮走 `PressableIconStyle`（按下 0.86 缩放）/`ChromePressStyle`（0.94 缩放）。工程里加了 `INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES`，否则 ProMotion 屏会被锁在 60Hz——这行是「要 60Hz 以上」的关键。
+
+**小组件**：`WidgetStack.presets` 定义四套排列，每套是 `[WidgetSlot]`；`WidgetCard` 按 slot 分派到时间/日期/日历/天气/电量/图片/歌词七种内容，卡片是纯平面填充 + 细描边，字号随「一屏几张」自动降档（≥3 张用 `compact`）。
+
+**歌词**：`LyricsParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]` 与一行多个时间戳；没有时间戳时按每行 4 秒铺开。`LyricsEngine` 只存「起播锚点 + 已累计时长」，进度全部由 `now - anchor` 算，不用 Timer。当前行靠 `scrollTo(id, anchor: .center)` 弹簧滚动。`NowPlaying` 能读到曲名/歌手/时长就优先用系统进度（本 App 或 Apple Music），读不到就退回自带时钟——iOS 不允许读第三方音乐 App 的播放信息。
+
+**通知横幅**：`BannerCenter` 是一个队列（最多 3 条，插入用 spring + 位移过渡），4.5 秒后自动 `dismiss`；`BannerOverlay` 负责绘制，`BannerRow` 支持上滑（阈值 -22pt）与点击关闭。系统通知走 `NotificationBridge`：设成 `UNUserNotificationCenter.delegate`，`willPresent` 里回调 `completionHandler([])` 抑制系统横幅，改成塞进我们自己的队列。设置里的「演示」按钮会真发一条本地通知（授权被拒就直接退回应用内横幅，保证能看到效果）。
+
 **暗化**：控制条状态一变就叠一层纯黑 `opacity`，`allowsHitTesting(false)` 保证不挡点击。
 
 **设置持久化**：`Config` 手写了 `init(from:)` 用 `decodeIfPresent`，以后加字段或降级版本都不会因为缺 key 丢配置。
@@ -114,7 +148,7 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 | 自动进入 | 横向 + 充电自动触发 | 需要手动打开 App；插电只用来提示 |
 | 耗电 | 1Hz 刷新，极低 | 前台常亮 + 每秒刷新，明显更高 |
 | 烧屏风险 | 系统做了位移与降亮 | 已做像素微移 + 暗化，但仍是软件级缓解 |
-| 通知 / 小组件叠加 | 有 | 无 |
+| 通知 / 小组件叠加 | 有 | 部分：通知横幅是本 App 自己的通知 + 应用内消息；系统小组件仍是原生 WidgetKit 那套（本 App 未做） |
 
 所以它的正确定位是：**床头钟 / 桌面钟 / 展示牌**——插电、横放、长亮，而不是替代系统 AOD。
 真要接近原生，只有越狱 + 私有 API（`SBLockScreen` 那套）或者做「充电动画 + 引导式访问」的折中，两条路都有代价，不在这一版里。
@@ -132,6 +166,11 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 ## 7. 常见问题
 
 - **秒数不动**：检查是不是进了后台；`TimelineView` 在后台会暂停刷新，回前台自动恢复。
+- **横幅为什么收不到微信 / 短信**：iOS 不允许第三方 App 读取其他 App 的通知与信息。横幅能吃的是「本 App 自己的本地通知」以及任何模块调用 `BannerCenter.push()` 的消息；想接微信只能等系统开放，或用「快捷指令 + 通知」的折中。
+- **读不到网易云 / Spotify 的歌名**：同理，系统只暴露本 App 与 Apple Music 的 `nowPlayingInfo`。歌词页因此自带播放时钟，LRC 时间戳照常同步。
+- **怎么换小组件排列**：在小组件页上下滑；也可以设置 → 小组件 → 排列，直接选下次进入时停在哪一套。
+- **照片存哪了**：`Application Support/ipdw-photos/`，只保留最新一张，删 App 即清空，不会上传。
+- **怎么确认真跑在 120Hz**：真机（Pro 系列）打开「开发者 → 图形 HUD」或看 Xcode 的 Core Animation FPS；普通屏就是 60Hz，逻辑帧率一致。
 - **看不到防烧屏在动**：正常，参数是故意做到「看不出来」的（3pt / 0.6% / 4.5%）。要确认它真的在跑，隔几分钟截两张图叠在一起对比，或临时把 `BurnInGuard.maxOffset` 改成 30。
 - **浅色模式为什么更烫**：OLED 上白底功耗远高于纯黑，浅色适合白天室内、短时间看；长期挂机建议深色，或者干脆用暗化把亮度压下去。
 - **设置按钮在哪**：右上角齿轮，控制条收起后只是变淡（55%），随时可以点。
@@ -147,8 +186,12 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 ```
 index.html?face=digital|flip|analog|world
+          &page=clock|widgets|photo|lyrics   # 四页
+          &stack=0|1|2|3                     # 小组件排列
+          &banner=1|msg                      # 顶部横幅（通知 / 信息）
           &theme=曜白|琥珀|夜红|薄荷|冰蓝|紫雾
-          &mode=dark|light          # 深色 / 浅色
-          &panel=1                  # 直接展开设置页
-          &sec=0&h24=0              # 关秒 / 12 小时制
+          &mode=dark|light                   # 深色 / 浅色
+          &panel=1                           # 直接展开设置页
+          &sec=0&h24=0                       # 关秒 / 12 小时制
+          &anim=0                            # 关掉横幅入场动画（截图用）
 ```

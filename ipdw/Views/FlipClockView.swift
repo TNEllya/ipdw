@@ -73,6 +73,8 @@ private struct FlipCard: View {
         Text(text)
             .font(.system(size: cardHeight * 0.64, weight: .semibold))
             .monospacedDigit()
+            .contentTransition(.numericText())
+            .animation(.snappy(duration: 0.3), value: text)
             .lineLimit(1)
             .minimumScaleFactor(0.4)
             .foregroundStyle(tint)

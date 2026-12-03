@@ -1,31 +1,44 @@
-//
+﻿//
 //  SettingsSheet.swift
 //  ipdw
 //
 //  设置页。所有改动即时生效、即时落盘。
-//  注意：body 里如果直接铺开整张 Form，Swift 类型检查会超时
-//  （Xcode 16.4 实测：SettingsSheet.swift:15:25 unable to type-check in reasonable time），
-//  所以每个 Section 都拆成独立的 @ViewBuilder 子视图。
 //
 
 import SwiftUI
+import PhotosUI
+import UIKit
 
 struct SettingsSheet: View {
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var banners: BannerCenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+
+    @State private var photoItem: PhotosPickerItem?
 
     var body: some View {
         NavigationStack {
             Form {
                 appearanceSection
-                faceSection
-                themeSection
-                displaySection
-                keepAwakeSection
-                visualSection
-                worldSection
-                resetSection
+                pageSection
+                clockSections
+                widgetSection
+                photoSection
+                lyricSection
+                weatherSection
+                awakeSection
+                screenSection
+                worldClockSection
+                notificationSection
+
+                Section {
+                    Button("恢复默认设置") {
+                        settings.reset()
+                    }
+                } footer: {
+                    Text("真正的「息屏常亮」由系统控制，第三方 App 只能保证前台显示时不自动锁定。建议把「设置 → 显示与亮度 → 自动锁定」改为「永不」；如需把本 App 常驻成待机界面，可在「辅助功能 → 引导式访问」里锁定它。")
+                }
             }
             .navigationTitle("待机显示")
             .navigationBarTitleDisplayMode(.inline)
@@ -35,11 +48,22 @@ struct SettingsSheet: View {
                 }
             }
         }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let name = PhotoStore.save(data) {
+                    await MainActor.run {
+                        settings.config.photoName = name
+                        photoItem = nil
+                    }
+                }
+            }
+        }
     }
 
-    // MARK: - 外观
+    // MARK: - 各分区
 
-    @ViewBuilder
     private var appearanceSection: some View {
         Section {
             Picker("外观", selection: $settings.config.appearance) {
@@ -55,11 +79,26 @@ struct SettingsSheet: View {
         }
     }
 
-    // MARK: - 表盘
+    private var pageSection: some View {
+        Section {
+            Picker("页面", selection: $settings.config.page) {
+                ForEach(PageKind.allCases) { kind in
+                    Text(kind.title).tag(kind)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            Toggle("显示页码点", isOn: $settings.config.showPageDots)
+        } header: {
+            Text("待机页面")
+        } footer: {
+            Text("待机界面左右滑切换四种页面：时钟、小组件、照片、歌词。底部小点表示当前位置。")
+        }
+    }
 
     @ViewBuilder
-    private var faceSection: some View {
-        Section("表盘") {
+    private var clockSections: some View {
+        Section("时钟") {
             Picker("表盘", selection: $settings.config.face) {
                 ForEach(ClockFace.allCases) { face in
                     Text(face.title).tag(face)
@@ -67,12 +106,7 @@ struct SettingsSheet: View {
             }
             .pickerStyle(.segmented)
         }
-    }
 
-    // MARK: - 配色
-
-    @ViewBuilder
-    private var themeSection: some View {
         Section("配色") {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: 62), spacing: 14)],
@@ -84,12 +118,7 @@ struct SettingsSheet: View {
             }
             .padding(.vertical, 6)
         }
-    }
 
-    // MARK: - 显示
-
-    @ViewBuilder
-    private var displaySection: some View {
         Section("显示") {
             Toggle("显示秒", isOn: $settings.config.showSeconds)
             Toggle("24 小时制", isOn: $settings.config.use24Hour)
@@ -99,10 +128,99 @@ struct SettingsSheet: View {
         }
     }
 
-    // MARK: - 常亮
+    private var widgetSection: some View {
+        Section {
+            Picker("排列", selection: $settings.config.widgetStack) {
+                ForEach(WidgetStack.presets) { stack in
+                    Text(stack.title).tag(stack.id)
+                }
+            }
+        } header: {
+            Text("小组件")
+        } footer: {
+            Text("小组件页里上下滑可以换排列：时间 + 日历、天气 + 时间、单一图片、日期 + 电量 + 歌词。这里改的是下次进入时停在哪一套。")
+        }
+    }
 
-    @ViewBuilder
-    private var keepAwakeSection: some View {
+    private var photoSection: some View {
+        Section {
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                HStack {
+                    Text(settings.config.photoName == nil ? "选择照片" : "更换照片")
+                    Spacer()
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let image = PhotoStore.load(settings.config.photoName) {
+                HStack(spacing: 12) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 92, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    Text("照片已保存到本地，原图不会被改动")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+
+                Button("移除照片", role: .destructive) {
+                    PhotoStore.remove(settings.config.photoName)
+                    settings.config.photoName = nil
+                }
+            }
+        } header: {
+            Text("照片")
+        } footer: {
+            Text("用系统相册选择器读取，不需要相册权限，也不会把照片上传到任何地方。照片同时用于照片页和「单一图片」小组件。")
+        }
+    }
+
+    private var lyricSection: some View {
+        Section {
+            TextEditor(text: $settings.config.lyrics)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(minHeight: 150)
+                .scrollContentBackground(.hidden)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+            HStack {
+                Button("载入示例") {
+                    settings.config.lyrics = Self.sampleLyrics
+                }
+                Spacer()
+                Text("\(LyricsParser.parse(settings.config.lyrics).count) 行")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("歌词")
+        } footer: {
+            Text("支持 LRC（[mm:ss.xx] 开头会按时间逐句同步），也可以直接贴纯文本——这时每行按 4 秒推进。歌词页右下角点播放开始跟词。系统只允许读本 App 或 Apple Music 的播放信息，第三方音乐 App 的进度读不到，所以这里用自带时钟。")
+        }
+    }
+
+    private var weatherSection: some View {
+        Section {
+            HStack {
+                Text("温度文字")
+                Spacer()
+                TextField("--°", text: $settings.config.weatherText)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 120)
+            }
+        } header: {
+            Text("天气")
+        } footer: {
+            Text("天气小组件现在显示你手填的温度。WeatherKit 需要在付费开发者账号里开通天气能力并联网，之后可以把这里换成真实数据。")
+        }
+    }
+
+    private var awakeSection: some View {
         Section {
             Toggle(isOn: $settings.config.keepAwake) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -119,14 +237,35 @@ struct SettingsSheet: View {
         }
     }
 
-    // MARK: - 护屏
-
-    @ViewBuilder
-    private var visualSection: some View {
+    private var screenSection: some View {
         Section {
-            dimRow
-            scaleRow
-            oledToggle
+            HStack {
+                Text("暗化")
+                Slider(value: $settings.config.dimOpacity, in: 0...0.85)
+                Text("\(Int(settings.config.dimOpacity * 100))%")
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 42, alignment: .trailing)
+            }
+
+            HStack {
+                Text("字号")
+                Slider(value: $settings.config.scale, in: 0.7...1.3)
+                Text(settings.config.scale < 0.95 ? "小" : (settings.config.scale > 1.1 ? "大" : "标准"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 42, alignment: .trailing)
+            }
+
+            Toggle(isOn: $settings.config.oledGuard) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("OLED 防烧屏")
+                    Text("极缓慢的位移、缩放与亮度呼吸")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
         } header: {
             Text("护屏")
         } footer: {
@@ -134,94 +273,53 @@ struct SettingsSheet: View {
         }
     }
 
-    private var dimRow: some View {
-        HStack {
-            Text("暗化")
-            Slider(value: $settings.config.dimOpacity, in: 0...0.85)
-            Text(dimLabel)
-                .font(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing)
-        }
-    }
-
-    private var dimLabel: String {
-        "\(Int(settings.config.dimOpacity * 100))%"
-    }
-
-    private var scaleRow: some View {
-        HStack {
-            Text("字号")
-            Slider(value: $settings.config.scale, in: 0.7...1.3)
-            Text(scaleLabel)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing)
-        }
-    }
-
-    private var scaleLabel: String {
-        if settings.config.scale < 0.95 { return "小" }
-        if settings.config.scale > 1.10 { return "大" }
-        return "标准"
-    }
-
-    private var oledToggle: some View {
-        Toggle(isOn: $settings.config.oledGuard) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("OLED 防烧屏")
-                Text("极缓慢的位移、缩放与亮度呼吸")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    // MARK: - 世界时钟
-
-    @ViewBuilder
-    private var worldSection: some View {
+    private var worldClockSection: some View {
         Section("世界时钟（最多 4 个）") {
             ForEach(CityCatalog.all) { city in
-                cityRow(city)
-            }
-        }
-    }
-
-    private func cityRow(_ city: City) -> some View {
-        Button {
-            toggleCity(city.id)
-        } label: {
-            HStack {
-                Text(city.title).foregroundStyle(.primary)
-                Spacer()
-                if settings.config.worldCities.contains(city.id) {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
+                Button {
+                    toggleCity(city.id)
+                } label: {
+                    HStack {
+                        Text(city.title).foregroundStyle(.primary)
+                        Spacer()
+                        if settings.config.worldCities.contains(city.id) {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                        }
+                    }
                 }
             }
         }
     }
 
-    // MARK: - 重置
-
-    @ViewBuilder
-    private var resetSection: some View {
+    private var notificationSection: some View {
         Section {
-            Button("恢复默认设置") {
-                settings.reset()
+            Toggle("显示通知横幅", isOn: $settings.config.showBanners)
+
+            Button("演示：一条通知") {
+                banners.sendLocalNotification(source: "通知")
             }
+
+            Button("演示：一条信息") {
+                banners.sendLocalNotification(source: "信息")
+            }
+
+            Text(banners.authorized ? "通知权限：已允许" : "通知权限：未允许（横幅仍可用应用内消息）")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("通知与信息")
         } footer: {
-            Text("真正的「息屏常亮」由系统控制，第三方 App 只能保证前台显示时不自动锁定。建议把「设置 → 显示与亮度 → 自动锁定」改为「永不」；如需把本 App 常驻成待机界面，可在「辅助功能 → 引导式访问」里锁定它。")
+            Text("iOS 不允许第三方 App 读取其他 App 的通知或短信，所以这里做的是「本 App 自己的通知 + 应用内消息」：系统通知在前台会转成顶部横幅，App 内任何模块也可以直接调用 BannerCenter.push() 弹一条。横幅 4.5 秒自动收起，点一下或上滑可立刻关掉。")
         }
     }
 
-    // MARK: - 部件
+    // MARK: - 小部件
 
     private func themeSwatch(_ theme: ClockTheme) -> some View {
         Button {
             settings.config.theme = theme
+            Haptics.selection()
         } label: {
             VStack(spacing: 6) {
                 Circle()
@@ -253,9 +351,18 @@ struct SettingsSheet: View {
         }
         settings.config.worldCities = list
     }
+
+    private static let sampleLyrics = """
+    [00:00.00]ipdw · 待机显示
+    [00:04.50]左右滑动切换页面
+    [00:09.00]上下滑动切换小组件排列
+    [00:13.50]点播放开始跟词
+    [00:18.00]这里可以贴你自己的 LRC
+    """
 }
 
 #Preview {
     SettingsSheet()
         .environmentObject(SettingsStore())
+        .environmentObject(BannerCenter.shared)
 }

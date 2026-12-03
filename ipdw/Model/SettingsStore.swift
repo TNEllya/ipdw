@@ -43,4 +43,18 @@ final class SettingsStore: ObservableObject {
         guard let index = all.firstIndex(of: config.face) else { return }
         config.face = all[(index + 1) % all.count]
     }
+
+    /// 页面循环切换：时钟 → 小组件 → 照片 → 歌词 → 时钟
+    func cyclePage() {
+        let all = PageKind.allCases
+        guard let index = all.firstIndex(of: config.page) else { return }
+        config.page = all[(index + 1) % all.count]
+    }
+
+    /// 小组件排列循环切换
+    func cycleStack() {
+        let count = WidgetStack.presets.count
+        guard count > 0 else { return }
+        config.widgetStack = (config.widgetStack + 1) % count
+    }
 }
