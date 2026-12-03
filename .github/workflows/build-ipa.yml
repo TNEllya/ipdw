@@ -1,0 +1,104 @@
+name: build-ipa
+
+# 在 GitHub 的 macOS runner 上编译未签名 ipdw.ipa，并挂到 Release，供 Windows 侧用 Sideloadly / AltStore 重签装到 iPhone。
+# 触发：push 到 main，或 Actions 页面手动 Run workflow。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 16
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          if ls -d /Applications/Xcode_16*.app >/dev/null 2>&1; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          else
+            echo "no versioned Xcode 16 bundle, keeping runner default"
+          fi
+          xcodebuild -version
+
+      # 仓库里没有提交 AppIcon.png（二进制不便走文本 API），缺了 actool 会报错，这里补一张纯黑底白圆。
+      - name: Generate app icon if missing
+        run: |
+          ICON="ipdw/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          if [ ! -f "$ICON" ]; then
+            python3 - "$ICON" <<'PY'
+          import sys, zlib, struct
+          W = H = 1024
+          cx = cy = W / 2.0
+          r = W * 0.30
+          black = bytes(3)
+          white = bytes([255, 255, 255])
+          buf = bytearray()
+          for y in range(H):
+              buf.append(0)
+              row = bytearray(black * W)
+              dy = y - cy
+              if abs(dy) <= r:
+                  dx = (r * r - dy * dy) ** 0.5
+                  x0 = max(0, int(cx - dx))
+                  x1 = min(W, int(cx + dx))
+                  row[3 * x0:3 * x1] = white * (x1 - x0)
+              buf += row
+          def chunk(tag, data):
+              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+          png = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+          png += chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+          png += chunk(b"IDAT", zlib.compress(bytes(buf), 9))
+          png += chunk(b"IEND", b"")
+          open(sys.argv[1], "wb").write(png)
+          PY
+          fi
+          ls -l "$ICON"
+
+      # 工程是 objectVersion 77（Xcode 16 文件系统同步组），没有共享 scheme，所以用 -target。
+      - name: Build unsigned .app
+        run: |
+          xcodebuild \
+            -project ipdw.xcodeproj \
+            -target ipdw \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            SYMROOT="$PWD/out" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R "out/Release-iphoneos/ipdw.app" Payload/
+          zip -qry ipdw-unsigned.ipa Payload
+          ls -lh ipdw-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/ipdw.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" Payload/ipdw.app/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipdw-unsigned-ipa
+          path: ipdw-unsigned.ipa
+          if-no-files-found: error
+
+      # Release 资产可以匿名下载，Windows 侧不用配 token。
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" ipdw-unsigned.ipa \
+            --title "ipdw unsigned IPA ($TAG)" \
+            --notes "Unsigned IPA. Windows: 用 Sideloadly 重签安装，签名 7 天有效。" || true
+          gh release view "$TAG" --json assets --jq '.assets[].name'

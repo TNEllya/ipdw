@@ -195,4 +195,23 @@ struct Config: Codable, Equatable {
             ?? c.decodeIfPresent(Bool.self, forKey: .pixelShift)
             ?? fallback.oledGuard
     }
+
+    // 自定义 init(from:) 会挡住 Decodable 合成，Encodable 也一并手写，
+    // 否则 CodingKeys 里多出来的 pixelShift 会让合成失败（type does not conform to Encodable）。
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(face, forKey: .face)
+        try c.encode(theme, forKey: .theme)
+        try c.encode(appearance, forKey: .appearance)
+        try c.encode(showSeconds, forKey: .showSeconds)
+        try c.encode(use24Hour, forKey: .use24Hour)
+        try c.encode(showDate, forKey: .showDate)
+        try c.encode(showWeekday, forKey: .showWeekday)
+        try c.encode(showBattery, forKey: .showBattery)
+        try c.encode(keepAwake, forKey: .keepAwake)
+        try c.encode(dimOpacity, forKey: .dimOpacity)
+        try c.encode(oledGuard, forKey: .oledGuard)
+        try c.encode(scale, forKey: .scale)
+        try c.encode(worldCities, forKey: .worldCities)
+    }
 }
