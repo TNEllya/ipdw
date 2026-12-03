@@ -1,4 +1,4 @@
-﻿//
+//
 //  SettingsSheet.swift
 //  ipdw
 //
@@ -130,15 +130,21 @@ struct SettingsSheet: View {
 
     private var widgetSection: some View {
         Section {
-            Picker("排列", selection: $settings.config.widgetStack) {
-                ForEach(WidgetStack.presets) { stack in
-                    Text(stack.title).tag(stack.id)
+            Picker("左栏", selection: $settings.config.widgetLeft) {
+                ForEach(Array(WidgetColumn.left.slots.enumerated()), id: \.offset) { offset, slot in
+                    Text(slot.title).tag(offset)
+                }
+            }
+
+            Picker("右栏", selection: $settings.config.widgetRight) {
+                ForEach(Array(WidgetColumn.right.slots.enumerated()), id: \.offset) { offset, slot in
+                    Text(slot.title).tag(offset)
                 }
             }
         } header: {
             Text("小组件")
         } footer: {
-            Text("小组件页里上下滑可以换排列：时间 + 日历、天气 + 时间、单一图片、日期 + 电量 + 歌词。这里改的是下次进入时停在哪一套。")
+            Text("小组件页左右两栏各自独立：在屏幕上按住左半边或右半边上下滑，只会切换那一栏的组件。这里选的是进入时各栏停在哪一个。")
         }
     }
 

@@ -41,16 +41,9 @@ struct WidgetCard: View {
 
             Spacer(minLength: 0)
         }
-        .padding(compact ? 14 : 18)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(
-            Palette.chromeFill(scheme),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Palette.hairline(scheme), lineWidth: 1)
-        )
     }
 
     @ViewBuilder

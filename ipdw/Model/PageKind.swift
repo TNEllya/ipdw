@@ -97,22 +97,27 @@ enum WidgetSlot: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// 一屏小组件的排列
-struct WidgetStack: Identifiable, Equatable {
-    let id: Int
-    let title: String
-    let slots: [WidgetSlot]
+/// 小组件页的两栏。每栏都能各自上下滑动，互不影响。
+enum WidgetColumn: Int, CaseIterable, Identifiable {
+    case left
+    case right
 
-    /// 四套预设排列，上下滑动切换。第一套对齐官方待机：左指针表盘 + 右月历。
-    static let presets: [WidgetStack] = [
-        WidgetStack(id: 0, title: "指针 + 月历", slots: [.analog, .month]),
-        WidgetStack(id: 1, title: "时间 + 天气", slots: [.time, .weather]),
-        WidgetStack(id: 2, title: "单一图片", slots: [.photo]),
-        WidgetStack(id: 3, title: "日期 + 电量 + 歌词", slots: [.date, .battery, .lyric])
-    ]
+    var id: Int { rawValue }
 
-    static func stack(at index: Int) -> WidgetStack {
-        guard index >= 0, index < presets.count else { return presets[0] }
-        return presets[index]
+    var title: String {
+        switch self {
+        case .left:  return "左栏"
+        case .right: return "右栏"
+        }
+    }
+
+    /// 这一栏可以上下滑到的组件，顺序即顺序
+    var slots: [WidgetSlot] {
+        switch self {
+        case .left:
+            return [.analog, .time, .date, .calendar, .weather, .battery, .lyric]
+        case .right:
+            return [.month, .calendar, .weather, .photo, .lyric, .battery, .time]
+        }
     }
 }

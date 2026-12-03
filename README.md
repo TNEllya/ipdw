@@ -17,7 +17,7 @@ v0.4 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / �
 | 指针表盘 | Canvas 手绘表圈、60 格刻度、时分秒三针，跟随设备时区 |
 | 世界时钟 | 左侧本地时间，右侧最多 4 个城市（设置里勾选） |
 | 四页分页 | 左右滑：时钟 / 小组件 / 照片 / 歌词，底部页码点，切页有弹簧 + 触感 |
-| 小组件 | 上下滑换 4 套排列：**指针 + 月历（官方同款）**、时间 + 天气、单一图片、日期 + 电量 + 歌词；全部字体 SF Pro 加粗 |
+| 小组件 | 两栏各自独立上下滑（左栏 7 个、右栏 7 个组件，默认 指针 + 月历）；**无卡片背景**，组件直接浮在背景上；字体 SF Pro 加粗 |
 | 照片页 | 系统相册选择器选图（不要权限），角落叠时间，图片本地保存 |
 | 歌词页 | LRC 逐句同步（无时间戳则每行 4 秒），当前行放大高亮、自动滚动，可播放/暂停/重置 |
 | 通知横幅 | 顶部下坠式横幅，4.5 秒自动收起，点上滑或点击关闭；系统通知在前台转成自绘横幅 |
@@ -130,7 +130,7 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 **动画与帧率**：所有过渡统一 spring（0.36–0.46 秒），数字用 `.contentTransition(.numericText())`，按钮走 `PressableIconStyle`（按下 0.86 缩放）/`ChromePressStyle`（0.94 缩放）。要跑满 ProMotion 的 120Hz 必须有 `CADisableMinimumFrameDurationOnPhone = true` —— 这个键**不在** `INFOPLIST_KEY_*` 的白名单里，写成构建设置是无效的（build-6 就踩了这个坑：plist 里根本没有这个键）。所以仓库根目录放了一个只含这个键的 `Info.plist`，工程里 `GENERATE_INFOPLIST_FILE = YES` + `INFOPLIST_FILE = Info.plist`，Xcode 会把文件内容与生成的键合并。注意它**必须放在 `ipdw/` 同步目录之外**，否则会被当成资源复制、和生成的 Info.plist 抢同一个产物（build-7 的失败原因）。
 
-**小组件**：`WidgetStack.presets` 定义四套排列，默认第一套对齐官方待机——左卡片是 `AnalogDial`（Canvas 画的 60 格刻度环 + 1–12 数字 + 白色时分针 + 红色秒针），右卡片是 `MonthGrid`（红色英文月份 + `S M T W T F S` 表头 + 月视图 + 今天红圈，`Calendar.firstWeekday = 1` 周日起）。这两张卡刻意不放标题行，跟官方一致；其余卡片仍是「图标 + 标题 + 数值」的结构。字号随「一屏几张」降档（≥3 张走 `compact`），文字统一 `.bold`/`.semibold`。红圈和秒针共用 `Palette.calendarAccent(_:)`（深色 `1.00/0.27/0.23`，浅色 `0.82/0.10/0.10`）。
+**小组件**：`WidgetColumn` 定义左右两栏各自的组件序列（左：指针/时间/日期/日历/天气/电量/歌词；右：月历/日历/天气/图片/歌词/电量/时间）。两栏是**两个独立的 `VerticalPager`**，按住哪半边上下滑就只切哪一栏，索引分别存在 `Config.widgetLeft` / `widgetRight`；每栏底部有自己的一排小点。卡片本身**没有背景和描边**，组件直接浮在黑色背景上（官方待机就是这样）。默认左栏是 `AnalogDial`（Canvas：60 格刻度 + 1–12 数字 + 白时分针 + 红秒针），右栏是 `MonthGrid`（红色英文月份 + `S M T W T F S` + 今天红圈，`Calendar.firstWeekday = 1`）；这两张卡不显示标题行。字号随栏宽自适应，文字统一 `.bold`/`.semibold`。红圈与秒针共用 `Palette.calendarAccent(_:)`（深色 `1.00/0.27/0.23`，浅色 `0.82/0.10/0.10`）。
 
 **歌词**：`LyricsParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]` 与一行多个时间戳；没有时间戳时按每行 4 秒铺开。`LyricsEngine` 只存「起播锚点 + 已累计时长」，进度全部由 `now - anchor` 算，不用 Timer。当前行靠 `scrollTo(id, anchor: .center)` 弹簧滚动。`NowPlaying` 能读到曲名/歌手/时长就优先用系统进度（本 App 或 Apple Music），读不到就退回自带时钟——iOS 不允许读第三方音乐 App 的播放信息。
 

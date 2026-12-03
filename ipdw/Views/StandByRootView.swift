@@ -26,7 +26,8 @@ struct StandByRootView: View {
 
                 StandByPager(config: settings.config,
                              page: $settings.config.page,
-                             stackIndex: $settings.config.widgetStack,
+                             leftIndex: $settings.config.widgetLeft,
+                             rightIndex: $settings.config.widgetRight,
                              onTap: toggleChrome)
 
                 // 控制条收起后的暗化层，不拦截手势

@@ -1,4 +1,4 @@
-//
+﻿//
 //  Config.swift
 //  ipdw
 //
@@ -172,8 +172,9 @@ struct Config: Codable, Equatable {
     /// 当前停在哪个页面（左右滑）
     var page: PageKind = .clock
 
-    /// 小组件页里的排列编号（上下滑）
-    var widgetStack: Int = 0
+    /// 小组件页左右两栏各自停在第几个组件
+    var widgetLeft: Int = 0
+    var widgetRight: Int = 0
 
     /// 照片页 / 图片小组件用的文件名（存在 Application Support）
     var photoName: String? = nil
@@ -196,7 +197,7 @@ struct Config: Codable, Equatable {
         case face, theme, appearance
         case showSeconds, use24Hour, showDate, showWeekday, showBattery
         case keepAwake, dimOpacity, oledGuard, scale, worldCities
-        case page, widgetStack, photoName, lyrics, weatherText, showBanners, showPageDots
+        case page, widgetLeft, widgetRight, photoName, lyrics, weatherText, showBanners, showPageDots
         /// v0.2 及更早版本的字段名，仅用于兼容读取
         case pixelShift
     }
@@ -225,7 +226,8 @@ struct Config: Codable, Equatable {
             ?? fallback.oledGuard
 
         page = try c.decodeIfPresent(PageKind.self, forKey: .page) ?? fallback.page
-        widgetStack = try c.decodeIfPresent(Int.self, forKey: .widgetStack) ?? fallback.widgetStack
+        widgetLeft = try c.decodeIfPresent(Int.self, forKey: .widgetLeft) ?? fallback.widgetLeft
+        widgetRight = try c.decodeIfPresent(Int.self, forKey: .widgetRight) ?? fallback.widgetRight
         photoName = try c.decodeIfPresent(String.self, forKey: .photoName) ?? fallback.photoName
         lyrics = try c.decodeIfPresent(String.self, forKey: .lyrics) ?? fallback.lyrics
         weatherText = try c.decodeIfPresent(String.self, forKey: .weatherText) ?? fallback.weatherText
@@ -251,7 +253,8 @@ struct Config: Codable, Equatable {
         try c.encode(scale, forKey: .scale)
         try c.encode(worldCities, forKey: .worldCities)
         try c.encode(page, forKey: .page)
-        try c.encode(widgetStack, forKey: .widgetStack)
+        try c.encode(widgetLeft, forKey: .widgetLeft)
+        try c.encode(widgetRight, forKey: .widgetRight)
         try c.encodeIfPresent(photoName, forKey: .photoName)
         try c.encode(lyrics, forKey: .lyrics)
         try c.encode(weatherText, forKey: .weatherText)

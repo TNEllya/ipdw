@@ -175,12 +175,9 @@
   #dots i { width: 5px; height: 5px; border-radius: 999px; background: var(--tint); opacity: .28; transition: all .3s ease; }
   #dots i.on { width: 16px; opacity: .62; }
 
-  .widgets { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; height: 100%; width: 100%; padding: 0 6vw; }
-  .widgets .row { display: flex; gap: 1.6vw; width: 100%; max-width: 1080px; }
-  .wcard { flex: 1; min-height: 34vh; border-radius: 22px; padding: 20px 22px;
-    background: rgba(255,255,255,.055); box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
-    display: flex; flex-direction: column; justify-content: space-between; }
-  body[data-mode="light"] .wcard { background: rgba(15,15,20,.045); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
+  .wcols { display: flex; gap: 3.4vw; height: 100%; width: 100%; padding: 5vh 6vw; }
+  .wcol { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1.8vh; min-width: 0; }
+  .wcard { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: .6vh; }
   .wcard .cap { font-size: 11px; font-weight: 600; opacity: .45; letter-spacing: .02em; }
   .wcard .big { font-size: 44px; font-weight: 300; letter-spacing: -.02em; line-height: 1; }
   .wcard .mid { font-size: 13px; opacity: .5; margin-top: 6px; }
@@ -230,14 +227,14 @@
   .wcard .cap { font-weight: 700; }
   .wcard .big { font-weight: 600; }
   .dialwrap { flex: 1; display: grid; place-items: center; padding-top: 4px; }
-  .dial { height: 31vh; width: auto; color: var(--tint); }
+  .dial { height: 40vh; width: auto; color: var(--tint); }
   .month { flex: 1; display: flex; flex-direction: column; padding-top: 2px; }
-  .month .mname { color: #ff443b; font-weight: 700; font-size: 17px; letter-spacing: .02em; margin-bottom: 12px; }
+  .month .mname { color: #ff443b; font-weight: 700; font-size: 19px; letter-spacing: .02em; margin-bottom: 14px; }
   body[data-mode="light"] .month .mname { color: #d01a1a; }
-  .month .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px 0; align-items: center; justify-items: center; }
-  .month .mgrid span { font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .month .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 13px 0; align-items: center; justify-items: center; }
+  .month .mgrid span { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .month .mgrid .wd { font-size: 11px; font-weight: 700; opacity: .45; }
-  .month .mgrid .today { width: 22px; height: 22px; line-height: 22px; border-radius: 50%; background: #ff443b; color: #fff; font-weight: 700; text-align: center; }
+  .month .mgrid .today { width: 26px; height: 26px; line-height: 26px; border-radius: 50%; background: #ff443b; color: #fff; font-weight: 700; text-align: center; }
   body[data-mode="light"] .month .mgrid .today { background: #d01a1a; }
 </style>
 </head>
@@ -424,12 +421,8 @@ function renderClock() {
 
 
 // ---------- v0.4：四页 + 小组件 + 照片 + 歌词 + 横幅 ----------
-const STACKS = [
-  { title: '指针 + 月历', slots: ['analog', 'month'] },
-  { title: '时间 + 天气', slots: ['time', 'weather'] },
-  { title: '单一图片', slots: ['photo'] },
-  { title: '日期 + 电量 + 歌词', slots: ['date', 'battery', 'lyric'] }
-];
+const LEFT_SLOTS = ['analog', 'time', 'date', 'calendar', 'weather', 'battery', 'lyric'];
+const RIGHT_SLOTS = ['month', 'calendar', 'weather', 'photo', 'lyric', 'battery', 'time'];
 
 const MONTHS = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE',
                 'JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
@@ -501,14 +494,26 @@ function dayOfYear() {
   return Math.floor((now - start) / 86400000);
 }
 
+function dotsFor(count, index) {
+  return Array.from({ length: count }, (_, i) => `<i class="${i === index ? 'on' : ''}"></i>`).join('');
+}
+
 function renderWidgets() {
   const t = parts(undefined);
   const dl = dateLine(undefined);
-  const stack = STACKS[state.stack] || STACKS[0];
+  const li = ((state.left % LEFT_SLOTS.length) + LEFT_SLOTS.length) % LEFT_SLOTS.length;
+  const ri = ((state.right % RIGHT_SLOTS.length) + RIGHT_SLOTS.length) % RIGHT_SLOTS.length;
+
   stage.innerHTML = `
-    <div class="widgets">
-      <div class="row">${stack.slots.map(s => wcard(s, t, dl)).join('')}</div>
-      <div class="stackdots">${STACKS.map((_, i) => `<i class="${i === state.stack ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="wcols">
+      <div class="wcol" data-col="left">
+        ${wcard(LEFT_SLOTS[li], t, dl)}
+        <div class="stackdots">${dotsFor(LEFT_SLOTS.length, li)}</div>
+      </div>
+      <div class="wcol" data-col="right">
+        ${wcard(RIGHT_SLOTS[ri], t, dl)}
+        <div class="stackdots">${dotsFor(RIGHT_SLOTS.length, ri)}</div>
+      </div>
     </div>`;
 }
 
@@ -603,6 +608,22 @@ document.body.addEventListener('click', () => {
   document.documentElement.style.setProperty('--dim', on ? 0 : 0.32);
 });
 
+
+// 两栏各自独立上下滑：滚轮在左半边只切左栏，右半边只切右栏
+stage.addEventListener('wheel', event => {
+  if (state.page !== 'widgets') return;
+  const column = event.target.closest ? event.target.closest('.wcol') : null;
+  if (!column) return;
+  event.preventDefault();
+  const step = event.deltaY > 0 ? 1 : -1;
+  if (column.dataset.col === 'left') {
+    state.left = (state.left + step + LEFT_SLOTS.length) % LEFT_SLOTS.length;
+  } else {
+    state.right = (state.right + step + RIGHT_SLOTS.length) % RIGHT_SLOTS.length;
+  }
+  render();
+}, { passive: false });
+
 buildThemes();
 applyTheme();
 render();
@@ -657,11 +678,13 @@ setTimeout(() => {
 
 // 页码点与横幅
 state.page = 'clock';
-state.stack = 0;
+state.left = 0;
+state.right = 0;
 (function pageFromQuery() {
   const q = new URLSearchParams(location.search);
   if (q.get('page')) state.page = q.get('page');
-  if (q.get('stack')) state.stack = parseInt(q.get('stack'), 10) || 0;
+  if (q.get('left')) state.left = parseInt(q.get('left'), 10) || 0;
+  if (q.get('right')) state.right = parseInt(q.get('right'), 10) || 0;
 
   const banner = q.get('banner');
   if (banner === '1' || banner === 'msg') {

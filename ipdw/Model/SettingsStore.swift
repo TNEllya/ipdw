@@ -51,10 +51,17 @@ final class SettingsStore: ObservableObject {
         config.page = all[(index + 1) % all.count]
     }
 
-    /// 小组件排列循环切换
-    func cycleStack() {
-        let count = WidgetStack.presets.count
+    /// 小组件页左栏循环切换
+    func cycleLeftWidget() {
+        let count = WidgetColumn.left.slots.count
         guard count > 0 else { return }
-        config.widgetStack = (config.widgetStack + 1) % count
+        config.widgetLeft = (config.widgetLeft + 1) % count
+    }
+
+    /// 小组件页右栏循环切换
+    func cycleRightWidget() {
+        let count = WidgetColumn.right.slots.count
+        guard count > 0 else { return }
+        config.widgetRight = (config.widgetRight + 1) % count
     }
 }

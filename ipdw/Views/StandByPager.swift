@@ -12,7 +12,8 @@ import SwiftUI
 struct StandByPager: View {
     let config: Config
     @Binding var page: PageKind
-    @Binding var stackIndex: Int
+    @Binding var leftIndex: Int
+    @Binding var rightIndex: Int
     let onTap: () -> Void
 
     private var scale: CGFloat { CGFloat(config.scale) }
@@ -25,7 +26,7 @@ struct StandByPager: View {
             .tag(PageKind.clock)
 
             BurnInLayer(enabled: config.oledGuard, scale: scale) {
-                WidgetsPage(config: config, stackIndex: $stackIndex)
+                WidgetsPage(config: config, leftIndex: $leftIndex, rightIndex: $rightIndex)
             }
             .tag(PageKind.widgets)
 
@@ -52,7 +53,8 @@ struct StandByPager: View {
 #Preview {
     StandByPager(config: Config(),
                  page: .constant(.clock),
-                 stackIndex: .constant(0),
+                 leftIndex: .constant(0),
+                 rightIndex: .constant(0),
                  onTap: {})
         .environmentObject(SettingsStore())
         .preferredColorScheme(.dark)

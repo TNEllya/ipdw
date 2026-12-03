@@ -2,15 +2,16 @@
 //  WidgetsPage.swift
 //  ipdw
 //
-//  小组件页：一屏排一套小组件，上下滑切换排列
-//  （时间+日历 / 天气+时间 / 单一图片 / 日期+电量+歌词）。
+//  小组件页：左右两栏，各自独立上下滑切换组件（对齐官方待机）。
+//  两栏互不影响：左栏滑到哪、右栏停在哪，分别存在 Config.widgetLeft / widgetRight。
 //
 
 import SwiftUI
 
 struct WidgetsPage: View {
     let config: Config
-    @Binding var stackIndex: Int
+    @Binding var leftIndex: Int
+    @Binding var rightIndex: Int
 
     @Environment(\.colorScheme) private var scheme
 
@@ -22,44 +23,47 @@ struct WidgetsPage: View {
 
     private func layout(now: Date) -> some View {
         GeometryReader { geo in
-            VerticalPager(count: WidgetStack.presets.count, index: $stackIndex) { i in
-                let stack = WidgetStack.stack(at: i)
-                let compact = stack.slots.count >= 3
-
-                VStack(spacing: 14) {
-                    HStack(spacing: 14) {
-                        ForEach(stack.slots) { slot in
-                            WidgetCard(slot: slot,
-                                       now: now,
-                                       config: config,
-                                       compact: compact)
-                        }
-                    }
-                    .padding(.horizontal, max(28, geo.size.width * 0.06))
-
-                    stackDots(count: WidgetStack.presets.count, index: stackIndex)
-                }
-                .padding(.vertical, max(16, geo.size.height * 0.06))
+            HStack(spacing: 18) {
+                column(.left, index: $leftIndex, now: now)
+                column(.right, index: $rightIndex, now: now)
             }
+            .padding(.horizontal, max(30, geo.size.width * 0.055))
+            .padding(.vertical, max(18, geo.size.height * 0.07))
         }
     }
 
-    private func stackDots(count: Int, index: Int) -> some View {
-        HStack(spacing: 6) {
+    private func column(_ column: WidgetColumn, index: Binding<Int>, now: Date) -> some View {
+        let slots = column.slots
+
+        return VStack(spacing: 10) {
+            VerticalPager(count: slots.count, index: index) { i in
+                WidgetCard(slot: slots[min(max(i, 0), slots.count - 1)],
+                           now: now,
+                           config: config)
+                    .padding(.horizontal, 6)
+            }
+
+            columnDots(count: slots.count, index: index.wrappedValue)
+                .opacity(0.85)
+        }
+    }
+
+    private func columnDots(count: Int, index: Int) -> some View {
+        HStack(spacing: 5) {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
-                    .fill(Palette.primary(scheme).opacity(i == index ? 0.55 : 0.18))
-                    .frame(width: i == index ? 14 : 5, height: 4)
+                    .fill(Palette.primary(scheme).opacity(i == index ? 0.5 : 0.16))
+                    .frame(width: i == index ? 12 : 4, height: 3.5)
             }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: index)
+        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: index)
     }
 }
 
 #Preview {
     ZStack {
         Color.black.ignoresSafeArea()
-        WidgetsPage(config: Config(), stackIndex: .constant(0))
+        WidgetsPage(config: Config(), leftIndex: .constant(0), rightIndex: .constant(0))
     }
     .preferredColorScheme(.dark)
 }
