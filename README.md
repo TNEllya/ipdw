@@ -38,6 +38,7 @@ v0.4 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / �
 ```
 ipdw/
 ├─ ipdw.xcodeproj/            # Xcode 16 工程（文件系统同步组，加文件不用改工程）
+├─ Info.plist                 # 只放一个键：CADisableMinimumFrameDurationOnPhone（见第 4 节）
 ├─ project.yml                # XcodeGen 备用工程描述（Xcode 15 及更早用这个）
 ├─ ipdw/
 │  ├─ ipdwApp.swift           # @main，注入 Store 与横幅中心，安装通知桥
@@ -127,7 +128,7 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 **分页与手势**：横向用 `TabView` 的 `.page` 样式——它底层是 UIScrollView，滑动惯性由系统给，比自己写 `DragGesture` 稳。页内上下切换用 `VerticalPager`（`simultaneousGesture` 只吃纵向位移，横向仍然交给外层滚动），阈值是页高的 16%，切换用 `spring(response: 0.44, dampingFraction: 0.86)` 并带 `UISelectionFeedbackGenerator`。
 
-**动画与帧率**：所有过渡统一 spring（0.36–0.46 秒），数字用 `.contentTransition(.numericText())`，按钮走 `PressableIconStyle`（按下 0.86 缩放）/`ChromePressStyle`（0.94 缩放）。工程里加了 `INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES`，否则 ProMotion 屏会被锁在 60Hz——这行是「要 60Hz 以上」的关键。
+**动画与帧率**：所有过渡统一 spring（0.36–0.46 秒），数字用 `.contentTransition(.numericText())`，按钮走 `PressableIconStyle`（按下 0.86 缩放）/`ChromePressStyle`（0.94 缩放）。要跑满 ProMotion 的 120Hz 必须有 `CADisableMinimumFrameDurationOnPhone = true` —— 这个键**不在** `INFOPLIST_KEY_*` 的白名单里，写成构建设置是无效的（build-6 就踩了这个坑：plist 里根本没有这个键）。所以仓库根目录放了一个只含这个键的 `Info.plist`，工程里 `GENERATE_INFOPLIST_FILE = YES` + `INFOPLIST_FILE = Info.plist`，Xcode 会把文件内容与生成的键合并。注意它**必须放在 `ipdw/` 同步目录之外**，否则会被当成资源复制、和生成的 Info.plist 抢同一个产物（build-7 的失败原因）。
 
 **小组件**：`WidgetStack.presets` 定义四套排列，每套是 `[WidgetSlot]`；`WidgetCard` 按 slot 分派到时间/日期/日历/天气/电量/图片/歌词七种内容，卡片是纯平面填充 + 细描边，字号随「一屏几张」自动降档（≥3 张用 `compact`）。
 
