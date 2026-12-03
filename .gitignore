@@ -20,3 +20,6 @@ xcuserdata/
 
 # 本地脚本产物
 preview/*.png
+
+# 本地日志
+*.log

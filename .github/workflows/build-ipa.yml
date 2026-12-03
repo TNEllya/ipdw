@@ -93,6 +93,7 @@ jobs:
           if-no-files-found: error
 
       # Release 资产可以匿名下载，Windows 侧不用配 token。
+      # 除了 build-N 快照，再维护一个固定 tag `latest`，给本机更新脚本一个稳定地址。
       - name: Publish to release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -102,3 +103,12 @@ jobs:
             --title "ipdw unsigned IPA ($TAG)" \
             --notes "Unsigned IPA. Windows: 用 Sideloadly 重签安装，签名 7 天有效。" || true
           gh release view "$TAG" --json assets --jq '.assets[].name'
+
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest ipdw-unsigned.ipa --clobber
+          else
+            gh release create latest ipdw-unsigned.ipa \
+              --title "latest (rolling)" \
+              --notes "每次构建覆盖。固定地址：https://github.com/TNEllya/ipdw/releases/download/latest/ipdw-unsigned.ipa"
+          fi
+          echo "rolling URL: https://github.com/TNEllya/ipdw/releases/download/latest/ipdw-unsigned.ipa"
