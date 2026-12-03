@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IPDW">
+<title>ipdw · 待机显示预览</title>
+<style>
+  :root {
+    --tint: #f7f5f0;
+    --dim: 0;
+    --scale: 1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #000;
+    color: var(--tint);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "PingFang SC", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    padding: 4vh 6vw;
+    transform: scale(var(--scale));
+    transition: transform .3s ease;
+  }
+  #dimLayer {
+    position: fixed; inset: 0; background: #000;
+    opacity: var(--dim); pointer-events: none; transition: opacity .4s ease;
+  }
+
+  /* ---------- 数字 ---------- */
+  .digital { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; }
+  .digital .row { display: flex; align-items: baseline; gap: .5vw; }
+  .digital .time {
+    font-size: clamp(96px, 46vh, 620px);
+    font-weight: 100;
+    letter-spacing: -0.035em;
+    line-height: .92;
+    font-variant-numeric: tabular-nums;
+    text-shadow: none;
+  }
+  .digital .sec { font-size: clamp(22px, 13vh, 150px); font-weight: 200; opacity: .55; font-variant-numeric: tabular-nums; }
+  .digital .ampm { font-size: clamp(12px, 6vh, 64px); font-weight: 600; opacity: .45; letter-spacing: .06em; }
+  .digital .date { font-size: clamp(12px, 4.4vh, 40px); font-weight: 500; opacity: .45; display: flex; gap: 2vw; }
+  .digital .date .wd { opacity: .9; }
+
+  /* ---------- 翻页 ---------- */
+  .flip { display: flex; align-items: center; gap: 2vh; }
+  .card {
+    position: relative;
+    width: 27vh; height: 34vh;
+    border-radius: 2.6vh;
+    background: rgba(255,255,255,.055);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
+    overflow: hidden;
+    display: grid; place-items: center;
+    font-size: 18vh; font-weight: 600; font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+  }
+  .card.small { width: 19vh; height: 25vh; font-size: 12vh; }
+  .card::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%;
+    height: max(2px, .3vh); background: rgba(0,0,0,.7); box-shadow: 0 1px 0 rgba(255,255,255,.06); transform: translateY(-50%);
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0;
+    background: rgba(255,255,255,.03);
+    pointer-events: none;
+  }
+  /* 浅色模式：卡片淡灰底 + 深色描边，中缝改成「底色缝隙」而不是黑线 */
+  body[data-mode="light"] .card {
+    background: rgba(15,15,20,.045);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.10);
+  }
+  body[data-mode="light"] .card::before { background: rgba(0,0,0,.02); }
+  body[data-mode="light"] .card::after {
+    background: #f5f5f2;
+    box-shadow: 0 0 0 .5px rgba(0,0,0,.06);
+  }
+
+  /* ---------- 指针 ---------- */
+  .analog { display: flex; flex-direction: column; align-items: center; gap: 2vh; }
+  .analog svg { height: 74vh; width: auto; }
+  .analog .date { font-size: clamp(12px, 3.4vh, 34px); opacity: .45; font-weight: 500; }
+
+  /* ---------- 世界时钟 ---------- */
+  .world { display: flex; align-items: center; gap: 3vw; }
+  .world .local .t {
+    font-size: clamp(72px, 34vh, 520px); font-weight: 100; letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums; line-height: .92;
+  }
+  .world .local .s { font-size: clamp(12px, 3.4vh, 32px); opacity: .45; margin-top: 1vh; }
+  .world .rule { width: 1px; height: 34vh; background: rgba(255,255,255,.10); }
+  .world .cities { display: flex; flex-direction: column; gap: 2.2vh; }
+  .world .city { display: flex; align-items: baseline; gap: 2vw; }
+  .world .city .n { font-size: clamp(11px, 3.4vh, 30px); opacity: .42; min-width: 8vw; }
+  .world .city .v { font-size: clamp(22px, 8.5vh, 90px); font-weight: 200; font-variant-numeric: tabular-nums; opacity: .9; }
+
+  /* ---------- 控制 ---------- */
+  #bar {
+    position: fixed; bottom: 3vh; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 18px; border-radius: 999px;
+    background: rgba(255,255,255,.08);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
+    opacity: 0; transition: opacity .25s ease;
+    font-size: 13px;
+  }
+  #bar.show { opacity: 1; }
+  #bar button, #bar label {
+    background: none; border: 0; color: rgba(255,255,255,.85);
+    font: inherit; cursor: pointer; padding: 4px 6px; border-radius: 8px;
+  }
+  #bar button:hover { background: rgba(255,255,255,.10); }
+  #bar .dot { width: 16px; height: 16px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; }
+  #bar .dot.on { box-shadow: 0 0 0 2px #fff; }
+  #bar .sep { width: 1px; height: 18px; background: rgba(255,255,255,.15); }
+  #hint {
+    position: fixed; bottom: 3vh; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: rgba(255,255,255,.26); opacity: 0; transition: opacity .4s;
+  }
+  #hint.show { opacity: 1; }
+  /* ---------- v0.3：浅色 / 深色、右上角入口、设置页 mock ---------- */
+  body { transition: background .25s ease, color .25s ease; }
+  body[data-mode="light"] { background: #f9f9f7; }
+  body[data-mode="light"] #bar { background: rgba(0,0,0,.06); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
+  #topbar { position: fixed; top: 2.2vh; right: 2.4vw; display: flex; gap: 10px; z-index: 5; }
+  #topbar .pill, #topbar .gear {
+    display: flex; align-items: center; gap: 5px;
+    height: 34px; padding: 0 12px; border-radius: 999px;
+    background: rgba(255,255,255,.08); border: 0; color: inherit;
+    font: inherit; font-size: 12px; font-weight: 600;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
+    opacity: .55; transition: opacity .3s ease;
+  }
+  body[data-mode="light"] #topbar .pill,
+  body[data-mode="light"] #topbar .gear { background: rgba(0,0,0,.06); box-shadow: inset 0 0 0 1px rgba(0,0,0,.10); }
+  #topbar .gear { cursor: pointer; }
+  body.chrome #topbar .pill, body.chrome #topbar .gear { opacity: 1; }
+  #sheet { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.58); }
+  #sheet.on { display: block; }
+  #sheet .panel {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: min(560px, 88vw); max-height: 86vh; overflow: auto;
+    border-radius: 18px; padding: 14px 20px 22px;
+    background: #1c1c1e; color: #f2f2f7;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55);
+  }
+  body[data-mode="light"] #sheet .panel { background: #fff; color: #111; box-shadow: 0 24px 70px rgba(0,0,0,.22); }
+  #sheet .head { display: flex; justify-content: space-between; align-items: center; padding: 4px 0 10px; }
+  #sheet .head strong { font-size: 17px; }
+  #sheet .head button { border: 0; background: none; color: #0a84ff; font: inherit; font-size: 15px; cursor: pointer; }
+  #sheet h3 { font-size: 13px; font-weight: 600; margin: 16px 0 8px; opacity: .5; letter-spacing: .02em; }
+  #sheet .seg { display: flex; background: rgba(120,120,128,.20); border-radius: 9px; padding: 2px; }
+  #sheet .seg span { flex: 1; text-align: center; font-size: 13px; padding: 7px 0; border-radius: 7px; cursor: pointer; }
+  #sheet .seg span.on { background: rgba(120,120,128,.38); font-weight: 600; }
+  #sheet .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: .5px solid rgba(120,120,128,.28); font-size: 15px; }
+  #sheet .row:last-child { border-bottom: 0; }
+  #sheet .sw { width: 44px; height: 26px; border-radius: 999px; background: rgba(120,120,128,.34); position: relative; flex: none; cursor: pointer; transition: background .2s ease; }
+  #sheet .sw i { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .2s ease; }
+  #sheet .sw.on { background: #34c759; }
+  #sheet .sw.on i { left: 20px; }
+  #sheet .sub { font-size: 12px; opacity: .55; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="dimLayer"></div>
+<div id="topbar">
+  <div class="pill">⚡ 72%</div>
+  <button class="gear" id="gear" title="设置">⚙︎</button>
+</div>
+
+<div id="sheet">
+  <div class="panel">
+    <div class="head">
+      <strong>待机显示</strong>
+      <button id="sheetDone">完成</button>
+    </div>
+
+    <h3>外观</h3>
+    <div class="seg" id="modeSeg">
+      <span data-mode="system">跟随系统</span>
+      <span data-mode="light">浅色</span>
+      <span data-mode="dark">深色</span>
+    </div>
+
+    <h3>常亮</h3>
+    <div class="row">
+      <div>长期显示不休眠<div class="sub">关闭后按系统自动锁定熄屏</div></div>
+      <div class="sw on"><i></i></div>
+    </div>
+
+    <h3>护屏</h3>
+    <div class="row">
+      <div>OLED 防烧屏<div class="sub">缓慢位移、缩放与亮度呼吸</div></div>
+      <div class="sw on"><i></i></div>
+    </div>
+  </div>
+</div>
+
+<div id="hint">轻点屏幕显示控制条</div>
+
+<div id="bar">
+  <button data-face="digital" title="数字">数字</button>
+  <button data-face="flip" title="翻页">翻页</button>
+  <button data-face="analog" title="指针">指针</button>
+  <button data-face="world" title="世界">世界</button>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="sec" checked> 秒</label>
+  <label><input type="checkbox" id="h24" checked> 24h</label>
+  <span class="sep"></span>
+  <span id="themes" style="display:flex;gap:8px"></span>
+</div>
+
+<script>
+const THEMES = {
+  曜白: '#f7f5f0', 琥珀: '#ffb84c', 夜红: '#ff4f42',
+  薄荷: '#8cffd1', 冰蓝: '#9edcff', 紫雾: '#c7adff'
+};
+const LIGHT_THEMES = {
+  曜白: '#1a1a1a', 琥珀: '#b86b00', 夜红: '#c21c1f',
+  薄荷: '#00735a', 冰蓝: '#0f5794', 紫雾: '#5730a1'
+};
+
+const CITIES = [
+  { n: '伦敦', tz: 'Europe/London' },
+  { n: '纽约', tz: 'America/New_York' },
+  { n: '东京', tz: 'Asia/Tokyo' }
+];
+
+const state = { face: 'digital', theme: '曜白', sec: true, h24: true, dim: false };
+
+// 支持 ?face=flip&theme=琥珀&sec=0&h24=0 方便截图 / 对比
+(function fromQuery() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('face')) state.face = q.get('face');
+  if (q.get('theme') && THEMES[q.get('theme')]) state.theme = q.get('theme');
+  if (q.get('sec') === '0') state.sec = false;
+  if (q.get('h24') === '0') state.h24 = false;
+})();
+
+const stage = document.getElementById('stage');
+const bar = document.getElementById('bar');
+const hint = document.getElementById('hint');
+
+const pad = n => String(n).padStart(2, '0');
+
+function parts(tz) {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: !state.h24
+  });
+  const p = {};
+  for (const { type, value } of fmt.formatToParts(now)) p[type] = value;
+  const hour = state.h24 ? p.hour : String(parseInt(p.hour, 10));
+  return { hour, minute: p.minute, second: p.second, ampm: p.dayPeriod || '' };
+}
+
+function dateLine(tz) {
+  const now = new Date();
+  const d = new Intl.DateTimeFormat('zh-CN', { timeZone: tz, month: 'long', day: 'numeric' }).format(now);
+  const w = new Intl.DateTimeFormat('zh-CN', { timeZone: tz, weekday: 'long' }).format(now);
+  return { d, w };
+}
+
+function render() {
+  const t = parts(undefined);
+  const dl = dateLine(undefined);
+  const face = state.face;
+
+  if (face === 'digital') {
+    stage.innerHTML = `
+      <div class="digital">
+        <div class="row">
+          <span class="time">${t.hour}:${t.minute}</span>
+          ${state.sec ? `<span class="sec">${t.second}</span>` : ''}
+          ${state.h24 ? '' : `<span class="ampm">${t.ampm}</span>`}
+        </div>
+        <div class="date"><span class="wd">${dl.w}</span><span>${dl.d}</span></div>
+      </div>`;
+  } else if (face === 'flip') {
+    stage.innerHTML = `
+      <div class="flip">
+        <div class="card">${pad(parseInt(t.hour, 10))}</div>
+        <div class="card">${t.minute}</div>
+        ${state.sec ? `<div class="card small">${t.second}</div>` : ''}
+      </div>`;
+  } else if (face === 'analog') {
+    const now = new Date();
+    const s = now.getSeconds(), m = now.getMinutes(), h = now.getHours();
+    const aS = s / 60 * 360, aM = (m + s / 60) / 60 * 360, aH = ((h % 12) + m / 60) / 12 * 360;
+    let ticks = '';
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      ticks += `<line x1="0" y1="${major ? -172 : -184}" x2="0" y2="-192"
+        stroke="currentColor" stroke-opacity="${major ? .72 : .26}"
+        stroke-width="${major ? 7 : 2.5}" stroke-linecap="round"
+        transform="rotate(${i * 6})"/>`;
+    }
+    stage.innerHTML = `
+      <div class="analog">
+        <svg viewBox="-220 -220 440 440" fill="none">
+          <circle r="200" stroke="currentColor" stroke-opacity=".14" stroke-width="3"/>
+          ${ticks}
+          <line transform="rotate(${aH})" y1="26" y2="-92" stroke="currentColor" stroke-width="12" stroke-linecap="round"/>
+          <line transform="rotate(${aM})" y1="30" y2="-140" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
+          ${state.sec ? `<line transform="rotate(${aS})" y1="44" y2="-158" stroke="currentColor" stroke-opacity=".62" stroke-width="3" stroke-linecap="round"/>` : ''}
+          <circle r="8" fill="currentColor"/>
+        </svg>
+        <div class="date">${dl.d} · ${dl.w}</div>
+      </div>`;
+  } else {
+    stage.innerHTML = `
+      <div class="world">
+        <div class="local">
+          <div class="t">${t.hour}:${t.minute}</div>
+          <div class="s">本地 · ${dl.d}</div>
+        </div>
+        <div class="rule"></div>
+        <div class="cities">
+          ${CITIES.map(c => {
+            const v = parts(c.tz);
+            return `<div class="city"><span class="n">${c.n}</span><span class="v">${state.h24 ? v.hour : v.hour}${':'}${v.minute}</span></div>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
+}
+
+function applyTheme() {
+  const light = document.body.dataset.mode === 'light';
+  const tint = (light ? LIGHT_THEMES : THEMES)[state.theme] || THEMES[state.theme];
+  document.documentElement.style.setProperty('--tint', tint);
+  document.querySelectorAll('.dot').forEach(d => d.classList.toggle('on', d.dataset.theme === state.theme));
+}
+
+function buildThemes() {
+  const host = document.getElementById('themes');
+  host.innerHTML = Object.entries(THEMES).map(([name, color]) =>
+    `<button class="dot" data-theme="${name}" style="background:${color}" title="${name}"></button>`
+  ).join('');
+  host.querySelectorAll('.dot').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    state.theme = b.dataset.theme;
+    applyTheme();
+  }));
+}
+
+document.querySelectorAll('[data-face]').forEach(b => b.addEventListener('click', e => {
+  e.stopPropagation();
+  state.face = b.dataset.face;
+  render();
+}));
+
+document.getElementById('sec').addEventListener('change', e => { state.sec = e.target.checked; render(); });
+document.getElementById('h24').addEventListener('change', e => { state.h24 = e.target.checked; render(); });
+
+// 控制条内部的点击不再冒泡，避免顺手把控制条关掉
+bar.addEventListener('click', e => e.stopPropagation());
+
+// 点空白处：切换控制条 / 暗化
+document.body.addEventListener('click', () => {
+  const on = !bar.classList.contains('show');
+  bar.classList.toggle('show', on);
+  hint.classList.toggle('show', !on);
+  state.dim = !on;
+  document.documentElement.style.setProperty('--dim', on ? 0 : 0.32);
+});
+
+buildThemes();
+applyTheme();
+render();
+setInterval(render, 1000);
+
+// 首屏 6 秒后自动隐藏控制条（跟 App 行为一致）
+setTimeout(() => {
+  bar.classList.remove('show');
+  hint.classList.add('show');
+  document.documentElement.style.setProperty('--dim', 0.32);
+}, 6000);
+
+// ---------- v0.3：外观模式与设置面板 ----------
+(function v03() {
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') === 'light' ? 'light' : 'dark';
+  document.body.dataset.mode = mode;
+
+  const sheet = document.getElementById('sheet');
+  if (q.get('panel') === '1') sheet.classList.add('on');
+
+  document.getElementById('gear').addEventListener('click', e => {
+    e.stopPropagation();
+    sheet.classList.add('on');
+  });
+  document.getElementById('sheetDone').addEventListener('click', e => {
+    e.stopPropagation();
+    sheet.classList.remove('on');
+  });
+  sheet.addEventListener('click', e => e.stopPropagation());
+
+  const seg = sheet.querySelectorAll('#modeSeg span');
+  seg.forEach(s => {
+    s.classList.toggle('on', s.dataset.mode === mode || (mode === 'dark' && s.dataset.mode === 'dark'));
+    s.addEventListener('click', () => {
+      const next = s.dataset.mode === 'light' ? 'light' : 'dark';
+      document.body.dataset.mode = next;
+      seg.forEach(x => x.classList.toggle('on', x === s));
+      applyTheme();
+    });
+  });
+
+  sheet.querySelectorAll('.sw').forEach(sw => sw.addEventListener('click', () => sw.classList.toggle('on')));
+
+  const sync = () => document.body.classList.toggle('chrome', bar.classList.contains('show'));
+  new MutationObserver(sync).observe(bar, { attributes: true, attributeFilter: ['class'] });
+  sync();
+
+  // dataset.mode 在上面的 applyTheme() 之后才写入，这里重新算一次颜色
+  applyTheme();
+})();
+</script>
+</body>
+</html>
