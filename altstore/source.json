@@ -1,0 +1,41 @@
+{
+  "name": "IPDW",
+  "identifier": "com.yzd.ipdw.altstore",
+  "subtitle": "横屏常亮待机时钟",
+  "description": "复刻 StandBy 的第三方待机显示：四表盘、六配色、浅深色、OLED 防烧屏。仅横屏，前台常亮，定位床头钟/桌面钟。",
+  "iconURL": "https://cdn.jsdelivr.net/gh/TNEllya/ipdw@main/ipdw/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "headerURL": "",
+  "website": "https://github.com/TNEllya/ipdw",
+  "tintColor": "#0A84FF",
+  "featuredApps": [
+    "com.yzd.ipdw"
+  ],
+  "apps": [
+    {
+      "name": "IPDW",
+      "bundleIdentifier": "com.yzd.ipdw",
+      "developerName": "yzd",
+      "subtitle": "待机时钟",
+      "localizedDescription": "横屏常亮待机钟：数字 / 翻页 / 指针 / 世界时钟四种表盘，曜白、琥珀、夜红、薄荷、冰蓝、紫雾六种配色，浅色深色跟随系统，OLED 像素微移 + 缩放呼吸 + 亮度呼吸防烧屏。",
+      "iconURL": "https://cdn.jsdelivr.net/gh/TNEllya/ipdw@main/ipdw/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#0A84FF",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "buildVersion": "1",
+          "date": "2026-12-04T10:39:00+08:00",
+          "localizedDescription": "首个版本：四种表盘、六种配色、浅深色、OLED 防烧屏、控制条自动收起。",
+          "downloadURL": "https://github.com/TNEllya/ipdw/releases/download/latest/ipdw-unsigned.ipa",
+          "size": 512312,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ]
+}
