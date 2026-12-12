@@ -16,6 +16,8 @@ struct SettingsSheet: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var photoItem: PhotosPickerItem?
+    @State private var weatherQuery = ""
+    @ObservedObject private var weather = WeatherService.shared
 
     var body: some View {
         NavigationStack {
@@ -187,6 +189,15 @@ struct SettingsSheet: View {
 
     private var lyricSection: some View {
         Section {
+            Toggle(isOn: $settings.config.lyricsFollow) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("跟随系统播放器")
+                    Text("Apple Music 播放时自动匹配歌词")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             TextEditor(text: $settings.config.lyrics)
                 .font(.system(size: 12, design: .monospaced))
                 .frame(minHeight: 150)
@@ -206,23 +217,123 @@ struct SettingsSheet: View {
         } header: {
             Text("歌词")
         } footer: {
-            Text("支持 LRC（[mm:ss.xx] 开头会按时间逐句同步），也可以直接贴纯文本——这时每行按 4 秒推进。歌词页右下角点播放开始跟词。系统只允许读本 App 或 Apple Music 的播放信息，第三方音乐 App 的进度读不到，所以这里用自带时钟。")
+            Text("跟随模式直接读 iOS 自带「音乐」App 的当前歌曲、歌手、时长和播放进度，并按这些信息从 LRCLIB 自动匹配 LRC 歌词；匹配不到时退回下面手填的歌词。只支持 Apple Music——Spotify、网易云等第三方播放器不经过系统接口，读不到。首次使用会请求媒体库权限。")
         }
     }
 
     private var weatherSection: some View {
         Section {
             HStack {
-                Text("温度文字")
+                TextField("城市，例如 上海 / Tokyo", text: $weatherQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { searchWeather() }
+                Button("搜索") { searchWeather() }
+                    .disabled(weatherQuery.trimmingCharacters(in: .whitespaces).isEmpty || weather.isSearching)
+            }
+
+            if weather.isSearching {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("搜索中…").foregroundStyle(.secondary)
+                }
+            }
+
+            ForEach(weather.places) { place in
+                Button {
+                    apply(place)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(place.name)
+                            if !place.subtitle.isEmpty {
+                                Text(place.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if isCurrent(place) {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(.primary)
+            }
+
+            HStack {
+                Text("当前城市")
                 Spacer()
-                TextField("--°", text: $settings.config.weatherText)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 120)
+                Text(settings.config.weatherPlace)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button {
+                refreshWeather()
+            } label: {
+                Text(weather.isLoading ? "正在刷新…" : "刷新天气")
+            }
+            .disabled(weather.isLoading)
+
+            if let snapshot = weather.snapshot {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(snapshot.place) · \(snapshot.condition.text) \(snapshot.temperatureText)")
+                    Spacer()
+                    Text(snapshot.updated.formatted(date: .omitted, time: .shortened))
+                        .foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+            }
+
+            if let error = weather.errorText {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if let error = weather.searchError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         } header: {
             Text("天气")
         } footer: {
-            Text("天气小组件现在显示你手填的温度。WeatherKit 需要在付费开发者账号里开通天气能力并联网，之后可以把这里换成真实数据。")
+            Text("数据来自 Open-Meteo（免费、不需要 API Key）。搜索城市后点选结果即可切换，待机界面每 15 分钟自动更新一次；断网时保留上一次的数据，重启也不会丢。")
+        }
+    }
+
+    private func searchWeather() {
+        let query = weatherQuery
+        Task { await weather.search(query) }
+    }
+
+    private func apply(_ place: WeatherPlace) {
+        settings.config.weatherPlace = place.name
+        settings.config.weatherLatitude = place.latitude
+        settings.config.weatherLongitude = place.longitude
+        Haptics.light()
+        Task {
+            await weather.refresh(place: place.name,
+                                  latitude: place.latitude,
+                                  longitude: place.longitude,
+                                  force: true)
+        }
+    }
+
+    private func isCurrent(_ place: WeatherPlace) -> Bool {
+        abs(settings.config.weatherLatitude - place.latitude) < 0.02
+            && abs(settings.config.weatherLongitude - place.longitude) < 0.02
+    }
+
+    private func refreshWeather() {
+        Task {
+            await weather.refresh(place: settings.config.weatherPlace,
+                                  latitude: settings.config.weatherLatitude,
+                                  longitude: settings.config.weatherLongitude,
+                                  force: true)
         }
     }
 

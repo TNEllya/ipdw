@@ -3,7 +3,8 @@
 //  ipdw
 //
 //  上下滑动的分页容器（用于小组件排列切换）。
-//  用 simultaneousGesture，横向手势仍然交给外层的水平分页，两者互不抢。
+//  和 HorizontalPager 共用 AxisArbiter：一次手势只会锁定一个方向，
+//  纵滑时外层水平分页不会跟着动，横滑时这里也不会跟着滚。
 //
 
 import SwiftUI
@@ -11,15 +12,19 @@ import SwiftUI
 struct VerticalPager<Content: View>: View {
     private let count: Int
     @Binding private var index: Int
+    private let arbiter: AxisArbiter
     private let content: (Int) -> Content
 
     @State private var drag: CGFloat = 0
+    @State private var isDragging = false
 
     init(count: Int,
          index: Binding<Int>,
+         arbiter: AxisArbiter,
          @ViewBuilder content: @escaping (Int) -> Content) {
         self.count = count
         self._index = index
+        self.arbiter = arbiter
         self.content = content
     }
 
@@ -41,22 +46,34 @@ struct VerticalPager<Content: View>: View {
             .frame(width: geo.size.width, height: height)
             .contentShape(Rectangle())
             .simultaneousGesture(
-                DragGesture(minimumDistance: 16)
+                DragGesture(minimumDistance: 8, coordinateSpace: .local)
                     .onChanged { value in
-                        guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                        drag = value.translation.height
+                        guard arbiter.axis(for: value.translation) == .vertical else { return }
+                        isDragging = true
+                        let raw = value.translation.height
+                        let engaged = max(0, abs(raw) - arbiter.verticalEngage)
+                        drag = raw < 0 ? -engaged : engaged
                     }
                     .onEnded { value in
-                        guard abs(value.translation.height) > abs(value.translation.width),
-                              abs(value.translation.height) > 12 else {
+                        // 注意：水平分页的 onEnded 可能先跑并把仲裁器复位，
+                        // 所以这里不能再查一次 axis(for:)，必须用拖动过程中记下的锁。
+                        let wasDragging = isDragging
+                        isDragging = false
+                        arbiter.reset()
+
+                        guard wasDragging else {
                             withAnimation(spring) { drag = 0 }
                             return
                         }
 
+                        // 预测位移：短促的快滑也能切过去
+                        let predicted = value.predictedEndTranslation.height
+                        let projected = drag + (predicted - value.translation.height) * 0.4
                         let threshold = height * 0.16
+
                         var next = index
-                        if value.translation.height < -threshold, index < count - 1 { next = index + 1 }
-                        if value.translation.height > threshold, index > 0 { next = index - 1 }
+                        if projected < -threshold, index < count - 1 { next = index + 1 }
+                        if projected > threshold, index > 0 { next = index - 1 }
 
                         let moved = next != index
                         withAnimation(spring) {

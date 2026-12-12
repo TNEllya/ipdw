@@ -12,6 +12,7 @@ struct WidgetsPage: View {
     let config: Config
     @Binding var leftIndex: Int
     @Binding var rightIndex: Int
+    let arbiter: AxisArbiter
 
     @Environment(\.colorScheme) private var scheme
 
@@ -36,7 +37,7 @@ struct WidgetsPage: View {
         let slots = column.slots
 
         return VStack(spacing: 10) {
-            VerticalPager(count: slots.count, index: index) { i in
+            VerticalPager(count: slots.count, index: index, arbiter: arbiter) { i in
                 WidgetCard(slot: slots[min(max(i, 0), slots.count - 1)],
                            now: now,
                            config: config)
@@ -63,7 +64,7 @@ struct WidgetsPage: View {
 #Preview {
     ZStack {
         Color.black.ignoresSafeArea()
-        WidgetsPage(config: Config(), leftIndex: .constant(0), rightIndex: .constant(0))
+        WidgetsPage(config: Config(), leftIndex: .constant(0), rightIndex: .constant(0), arbiter: AxisArbiter())
     }
     .preferredColorScheme(.dark)
 }

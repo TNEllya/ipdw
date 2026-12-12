@@ -482,7 +482,7 @@ function wcard(slot, t, dl) {
   if (slot === 'time') return `<div class="wcard"><div class="cap">时间</div><div><div class="big">${t.hour}:${t.minute}</div><div class="mid">${dl.w} · ${dl.d}</div></div></div>`;
   if (slot === 'date') return `<div class="wcard"><div class="cap">日期</div><div><div class="mid">${dl.d}</div><div class="big">${new Date().getDate()}</div><div class="mid">${dl.w}</div></div></div>`;
   if (slot === 'calendar') return `<div class="wcard"><div class="cap">日历 · ${dl.w}</div><div><div class="big">${new Date().getDate()}</div><div class="bar"><b></b></div><div class="mid">本年第 ${dayOfYear()} 天</div></div></div>`;
-  if (slot === 'weather') return `<div class="wcard"><div class="cap">天气</div><div><div class="big">--°</div><div class="mid">在设置里填温度</div></div></div>`;
+  if (slot === 'weather') return `<div class="wcard"><div class="cap">天气</div><div><div class="big"><span style="font-size:.56em;opacity:.8;vertical-align:.08em">☁</span> 18°</div><div class="mid">多云 · 北京</div><div class="mid" style="opacity:.5">最高 22° · 最低 12°</div></div></div>`;
   if (slot === 'battery') return `<div class="wcard"><div class="cap">电量</div><div><div class="big">72%</div><div class="bar"><b style="width:72%"></b></div><div class="mid">正在充电</div></div></div>`;
   if (slot === 'photo') return `<div class="wcard"><div class="cap">图片</div><div class="thumb">在设置里选一张照片</div></div>`;
   return `<div class="wcard"><div class="cap">歌词</div><div><div class="big" style="font-size:22px;line-height:1.4">左右滑动切换页面</div><div class="mid">歌词模式里可看整段</div></div></div>`;
@@ -534,22 +534,24 @@ function renderPhoto() {
     </div>`;
 }
 
-const LYRIC_LINES = ['左右滑动切换页面', '上下滑动切换小组件排列', '点播放开始跟词', '这里可以贴你自己的 LRC'];
+const LYRIC_LINES = ['正在播放 · Apple Music', 'LRCLIB 已匹配到同步歌词', '当前行会放大并自动居中', '没收录时退回你手填的 LRC'];
 
 function renderLyrics() {
   stage.innerHTML = `
     <div class="lyricspage">
       <div class="head">
-        <div><div class="t">歌词</div><div class="s">已载入 ${LYRIC_LINES.length} 行</div></div>
-        <div class="time">0:12</div>
+        <div><div class="t">正在播放的歌曲</div><div class="s">Apple Music · 歌手名</div></div>
+        <div class="time">1:24</div>
       </div>
       <div class="lines">
         ${LYRIC_LINES.map((l, i) => `<div class="line ${i === 1 ? 'on' : ''}">${l}</div>`).join('')}
       </div>
       <div class="foot">
-        <span class="time">0:12</span>
+        <span class="time">⏮</span>
+        <span class="time">⏸</span>
+        <span class="time">⏭</span>
         <div class="prog"><b></b></div>
-        <span class="time">0:18</span>
+        <span class="time" style="opacity:.3">LRCLIB 已匹配</span>
       </div>
     </div>`;
 }

@@ -6,5 +6,9 @@
 	     这个键不在 Xcode 的 INFOPLIST_KEY_* 白名单里，只能靠真实 plist 文件注入。 -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- 歌词页跟随系统「音乐」App：读取当前歌曲、歌手、时长与播放进度。
+	     属于媒体库隐私，必须声明用途，否则访问 nowPlayingItem 会被系统拦下。 -->
+	<key>NSAppleMusicUsageDescription</key>
+	<string>读取「音乐」App 当前播放的歌曲、歌手与播放进度，用于在待机界面同步显示歌词。</string>
 </dict>
 </plist>

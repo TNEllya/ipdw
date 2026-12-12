@@ -16,6 +16,7 @@ struct WidgetCard: View {
     var compact: Bool = false
 
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var weather = WeatherService.shared
 
     private var tint: Color { config.theme.tint(for: scheme) }
     private var accent: Color { Palette.calendarAccent(scheme) }
@@ -131,16 +132,32 @@ struct WidgetCard: View {
     // MARK: - 天气 / 电量 / 图片 / 歌词
 
     private var weatherContent: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(config.weatherText)
-                .font(.system(size: valueSize, weight: .semibold))
+        let snapshot = weather.currentSnapshot(latitude: config.weatherLatitude,
+                                               longitude: config.weatherLongitude)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: snapshot?.condition.symbol ?? "cloud.fill")
+                    .font(.system(size: compact ? 17 : 21, weight: .semibold))
+                    .foregroundStyle(tint.opacity(0.75))
+                Text(snapshot?.temperatureText ?? (weather.isLoading ? "…" : "--°"))
+                    .font(.system(size: valueSize, weight: .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .foregroundStyle(tint)
+            }
+
+            Text(snapshot.map { "\($0.condition.text) · \($0.place)" } ?? "天气 · \(config.weatherPlace)")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint.opacity(0.50))
                 .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .foregroundStyle(tint)
-            Text("在设置里填温度 · WeatherKit 需付费账号")
+                .minimumScaleFactor(0.7)
+
+            Text(snapshot?.highLowText ?? (weather.errorText ?? "正在获取天气…"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(tint.opacity(0.32))
-                .lineLimit(2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 

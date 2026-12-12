@@ -2,7 +2,7 @@ import collections
 import re
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\yzd20\Desktop\Project\ipdw")
+ROOT = Path(__file__).resolve().parents[1]
 
 print("== files ==")
 for p in sorted(ROOT.rglob("*")):

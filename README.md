@@ -2,13 +2,13 @@
 
 自己写一个横向放置、插着电就能当时钟用的待机显示 App。第一版先把「时间」做扎实：数字、翻页、指针、世界时钟四种表盘，配色可换，秒数/24 小时制可切，控制条点一下出、6 秒自动收起，收起后自动暗化并做像素微移防烧屏。右上角常驻一个设置按钮，可切浅色/深色/跟随系统，可关掉「长期显示不休眠」，可单独开关 OLED 防烧屏。
 
-v0.4 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / 歌词」四页之间切换，**上下滑**在小组件页里换排列（时间 + 日历、天气 + 时间、单一图片、日期 + 电量 + 歌词），照片页用系统相册选择器选图，歌词页支持 LRC 逐句同步；顶部还能弹通知 / 信息横幅。翻页、切排列、点按钮都有弹簧动画与触感反馈，配合 `CADisableMinimumFrameDurationOnPhone` 在 ProMotion 屏上跑满 120Hz。
+v0.5 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / 歌词」四页之间切换，**上下滑**在小组件页里换排列（时间 + 日历、天气 + 时间、单一图片、日期 + 电量 + 歌词），照片页用系统相册选择器选图；天气接 Open-Meteo 实时数据，歌词页直接跟随 iOS 自带「音乐」App 的播放进度并从 LRCLIB 自动匹配 LRC；顶部还能弹通知 / 信息横幅。翻页、切排列、点按钮都有弹簧动画与触感反馈，配合 `CADisableMinimumFrameDurationOnPhone` 在 ProMotion 屏上跑满 120Hz。
 
 原生待机显示（StandBy）只能在系统锁屏层里跑，第三方 App 拿不到那一层，所以这里的做法是**「前台常亮待机」**：App 在前台时不自动熄屏、隐藏状态栏与小白条、只支持横屏、纯黑底省电。差别和真实限制见下面第 5 节，别指望它能像系统那样息屏后还亮着。
 
 ---
 
-## 1. 当前版本能做到什么（v0.4）
+## 1. 当前版本能做到什么（v0.5 开发中）
 
 | 能力 | 说明 |
 | --- | --- |
@@ -19,7 +19,8 @@ v0.4 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / �
 | 四页分页 | 左右滑：时钟 / 小组件 / 照片 / 歌词，底部页码点，切页有弹簧 + 触感 |
 | 小组件 | 两栏各自独立上下滑（左栏 7 个、右栏 7 个组件，默认 指针 + 月历）；**无卡片背景**，组件直接浮在背景上；字体 SF Pro 加粗 |
 | 照片页 | 系统相册选择器选图（不要权限），角落叠时间，图片本地保存 |
-| 歌词页 | LRC 逐句同步（无时间戳则每行 4 秒），当前行放大高亮、自动滚动，可播放/暂停/重置 |
+| 歌词页 | 跟随 iOS 自带「音乐」App（Apple Music）的歌曲 / 歌手 / 时长 / 进度，按曲目从 LRCLIB 自动匹配 LRC；匹配不到退回手填歌词与自带时钟；当前行放大高亮、自动滚动，可上一首 / 播放暂停 / 下一首 |
+| 天气 | Open-Meteo 实时温度、天气码、当日高低温；设置里搜城市切换，缓存到本地，前台每 15 分钟刷新 |
 | 通知横幅 | 顶部下坠式横幅，4.5 秒自动收起，点上滑或点击关闭；系统通知在前台转成自绘横幅 |
 | 配色 | 曜白 / 琥珀 / 夜红 / 薄荷 / 冰蓝 / 紫雾，每种都有深色、浅色两套色值 |
 | 外观 | 跟随系统 / 浅色 / 深色（`preferredColorScheme`），设置里即时切换 |
@@ -38,7 +39,7 @@ v0.4 起它不只是时钟：**左右滑**在「时钟 / 小组件 / 照片 / �
 ```
 ipdw/
 ├─ ipdw.xcodeproj/            # Xcode 16 工程（文件系统同步组，加文件不用改工程）
-├─ Info.plist                 # 只放一个键：CADisableMinimumFrameDurationOnPhone（见第 4 节）
+├─ Info.plist                 # CADisableMinimumFrameDurationOnPhone + NSAppleMusicUsageDescription（见第 4 节）
 ├─ project.yml                # XcodeGen 备用工程描述（Xcode 15 及更早用这个）
 ├─ ipdw/
 │  ├─ ipdwApp.swift           # @main，注入 Store 与横幅中心，安装通知桥
@@ -51,15 +52,19 @@ ipdw/
 │  │  ├─ CityCatalog.swift    # 世界时钟城市表（IANA 时区）
 │  │  ├─ PhotoStore.swift     # 照片文件读写（Application Support）
 │  │  ├─ Lyrics.swift         # LRC 解析 + 歌词播放时钟
-│  │  ├─ NowPlaying.swift     # 读系统「正在播放」元数据
+│  │  ├─ LyricsProvider.swift # LRCLIB 自动匹配（/api/get → /api/search）
+│  │  ├─ WeatherService.swift # Open-Meteo 天气 + 城市搜索 + 本地缓存
+│  │  ├─ NowPlaying.swift     # 系统「音乐」App 播放状态（MPMusicPlayerController）
 │  │  └─ BannerCenter.swift   # 通知队列 + UNUserNotificationCenter 前台桥
 │  ├─ Support/
 │  │  ├─ ScreenKeeper.swift   # 禁熄屏 / 屏幕亮度
 │  │  ├─ BurnInGuard.swift    # OLED 防烧屏：位移 / 缩放 / 亮度呼吸曲线
+│  │  ├─ AxisArbiter.swift    # 水平 / 纵向手势轴仲裁（一次手势只锁一个方向）
 │  │  └─ Haptics.swift        # 轻/中/选择三种触感
 │  ├─ Views/
 │  │  ├─ StandByRootView.swift   # 主界面：图层顺序、右上角入口、控制条、暗化、横幅
-│  │  ├─ StandByPager.swift      # 水平四页（TabView page 样式）
+│  │  ├─ StandByPager.swift      # 水平四页（自写 HorizontalPager + 方向锁）
+│  │  ├─ HorizontalPager.swift   # 纯 SwiftUI 水平分页（无 UIScrollView 速度预测）
 │  │  ├─ BurnInLayer.swift       # 防烧屏包装层（只作用于当前页）
 │  │  ├─ ClockPage.swift         # 时钟页（自带 1 秒时间线）
 │  │  ├─ ClockStage.swift        # 表盘分发 + 统一内边距
@@ -126,13 +131,15 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 **右上角入口**：`StandByRootView.topOverlay` 里是 `BatteryBadge` + `SettingsButton` 的 HStack，始终挂在最上层。控制条收起时按钮只降到 55% 透明度，而不是隐藏——不然挂机时想改设置还得先把控制条点出来。
 
-**分页与手势**：横向用 `TabView` 的 `.page` 样式——它底层是 UIScrollView，滑动惯性由系统给，比自己写 `DragGesture` 稳。页内上下切换用 `VerticalPager`（`simultaneousGesture` 只吃纵向位移，横向仍然交给外层滚动），阈值是页高的 16%，切换用 `spring(response: 0.44, dampingFraction: 0.86)` 并带 `UISelectionFeedbackGenerator`。
+**分页与手势**：横向分页不再用 `TabView(.page)`。系统那套底层是 UIScrollView，会按滑动速度预测落点，纵滑时手指的一点点横向抖动就能把它带翻页；内层 SwiftUI 手势拦不住它。现在换成自写的 `HorizontalPager`：纯 SwiftUI `DragGesture`，翻页阈值是页宽的 22%（或预测位移过阈值），边缘有 0.28 橡皮筋。关键是 `AxisArbiter`——水平分页与小组件页两条纵向分页共用同一个实例，而且两个方向的判定门槛故意不对称：纵向 6pt 就锁、横向要 12pt 且横向位移至少是纵向的 1.45 倍才锁；纵滑时那几 pt 横向抖动根本到不了翻页门槛，锁定后另一轴完全不动。接近 45° 的斜滑如果前 24pt 都没判出方向，会按较大的一边兜底，避免整段手势没反应。手势结束或 0.6 秒没有新事件自动复位。纵向阈值仍是页高的 16%，切换用 `spring(response: 0.44, dampingFraction: 0.86)` 并带 `UISelectionFeedbackGenerator`。
 
-**动画与帧率**：所有过渡统一 spring（0.36–0.46 秒），数字用 `.contentTransition(.numericText())`，按钮走 `PressableIconStyle`（按下 0.86 缩放）/`ChromePressStyle`（0.94 缩放）。要跑满 ProMotion 的 120Hz 必须有 `CADisableMinimumFrameDurationOnPhone = true` —— 这个键**不在** `INFOPLIST_KEY_*` 的白名单里，写成构建设置是无效的（build-6 就踩了这个坑：plist 里根本没有这个键）。所以仓库根目录放了一个只含这个键的 `Info.plist`，工程里 `GENERATE_INFOPLIST_FILE = YES` + `INFOPLIST_FILE = Info.plist`，Xcode 会把文件内容与生成的键合并。注意它**必须放在 `ipdw/` 同步目录之外**，否则会被当成资源复制、和生成的 Info.plist 抢同一个产物（build-7 的失败原因）。
+**动画与帧率**：所有过渡统一 spring（0.36–0.46 秒），数字用 `.contentTransition(.numericText())`，按钮走 `PressableIconStyle`（按下 0.86 缩放）/`ChromePressStyle`（0.94 缩放）。要跑满 ProMotion 的 120Hz 必须有 `CADisableMinimumFrameDurationOnPhone = true` —— 这个键**不在** `INFOPLIST_KEY_*` 的白名单里，写成构建设置是无效的（build-6 就踩了这个坑：plist 里根本没有这个键）。所以仓库根目录放了一个 `Info.plist`，现在里面有两个键：`CADisableMinimumFrameDurationOnPhone` 与 `NSAppleMusicUsageDescription`（读取「音乐」App 当前歌曲 / 歌手 / 进度，用于同步歌词）。工程里 `GENERATE_INFOPLIST_FILE = YES` + `INFOPLIST_FILE = Info.plist`，Xcode 会把文件内容与生成的键合并。注意它**必须放在 `ipdw/` 同步目录之外**，否则会被当成资源复制、和生成的 Info.plist 抢同一个产物（build-7 的失败原因）。
 
 **小组件**：`WidgetColumn` 定义左右两栏各自的组件序列（左：指针/时间/日期/日历/天气/电量/歌词；右：月历/日历/天气/图片/歌词/电量/时间）。两栏是**两个独立的 `VerticalPager`**，按住哪半边上下滑就只切哪一栏，索引分别存在 `Config.widgetLeft` / `widgetRight`；每栏底部有自己的一排小点。卡片本身**没有背景和描边**，组件直接浮在黑色背景上（官方待机就是这样）。默认左栏是 `AnalogDial`（Canvas：60 格刻度 + 1–12 数字 + 白时分针 + 红秒针），右栏是 `MonthGrid`（红色英文月份 + `S M T W T F S` + 今天红圈，`Calendar.firstWeekday = 1`）；这两张卡不显示标题行。字号随栏宽自适应，文字统一 `.bold`/`.semibold`。红圈与秒针共用 `Palette.calendarAccent(_:)`（深色 `1.00/0.27/0.23`，浅色 `0.82/0.10/0.10`）。
 
-**歌词**：`LyricsParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]` 与一行多个时间戳；没有时间戳时按每行 4 秒铺开。`LyricsEngine` 只存「起播锚点 + 已累计时长」，进度全部由 `now - anchor` 算，不用 Timer。当前行靠 `scrollTo(id, anchor: .center)` 弹簧滚动。`NowPlaying` 能读到曲名/歌手/时长就优先用系统进度（本 App 或 Apple Music），读不到就退回自带时钟——iOS 不允许读第三方音乐 App 的播放信息。
+**天气**：`WeatherService` 请求 Open-Meteo 的 `/v1/forecast`（`current=temperature_2m,weather_code,is_day` + 当日高低温），城市搜索走 `geocoding-api.open-meteo.com/v1/search`。免费、无需 API Key；结果编码进 UserDefaults，换城市时旧快照不会串台（经纬度差 < 0.05 才认），断网保留上一次数据。`StandByRootView` 用 `.task(id: config.weatherKey)` 驱动，进入先刷一次，之后每 15 分钟一次；设置页也能手动刷新。
+
+**歌词**：`NowPlayingService` 用 `MPMusicPlayerController.systemMusicPlayer` 读「音乐」App 的 `nowPlayingItem` / `currentPlaybackTime` / `playbackState`，歌词页可见时用 0.5 秒 Timer 插值进度、每 2 秒和系统对表，并监听两条播放通知；离开歌词页会停掉 Timer，控制按钮直接 `play/pause/skip`。`LyricsProvider` 在曲目变化时请求 LRCLIB：先 `/api/get`（track_name + artist_name + album_name + duration），404 再 `/api/search` 挑时长最接近且有 `syncedLyrics` 的记录，请求带 `User-Agent` 标识客户端；结果按 `title|artist|秒数` 缓存。`LyricsParser` 支持 `[mm:ss]`、`[mm:ss.xx]`、`[mm:ss.xxx]` 与一行多个时间戳；纯文本按歌曲时长均分。当前行靠 `scrollTo(id, anchor: .center)` 弹簧滚动。只有 Apple Music 走 systemMusicPlayer，Spotify / 网易云读不到；未授权、没在播歌或 LRCLIB 未收录时退回手填歌词与自带时钟。
 
 **通知横幅**：`BannerCenter` 是一个队列（最多 3 条，插入用 spring + 位移过渡），4.5 秒后自动 `dismiss`；`BannerOverlay` 负责绘制，`BannerRow` 支持上滑（阈值 -22pt）与点击关闭。系统通知走 `NotificationBridge`：设成 `UNUserNotificationCenter.delegate`，`willPresent` 里回调 `completionHandler([])` 抑制系统横幅，改成塞进我们自己的队列。设置里的「演示」按钮会真发一条本地通知（授权被拒就直接退回应用内横幅，保证能看到效果）。
 
@@ -156,7 +163,7 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 ## 6. 下一步可以加什么
 
-1. **表盘扩展**：日历（今天还剩多少）、天气、照片、音乐正在播放、快捷指令面板。
+1. **表盘扩展**：日历（今天还剩多少）、快捷指令面板、更多天气指标（降水概率 / 空气质量）。
 2. **夜间自动化**：22:00 后自动切「夜红」并降亮到 10%，早上恢复（用 `TimelineView` 判断时间即可，不用后台任务）。
 3. **手势**：左右滑切表盘、双击灭屏、长按进设置。
 4. **多屏适配**：iPhone 竖放的小尺寸布局、iPad 全屏布局分开调。
@@ -168,7 +175,9 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 - **秒数不动**：检查是不是进了后台；`TimelineView` 在后台会暂停刷新，回前台自动恢复。
 - **横幅为什么收不到微信 / 短信**：iOS 不允许第三方 App 读取其他 App 的通知与信息。横幅能吃的是「本 App 自己的本地通知」以及任何模块调用 `BannerCenter.push()` 的消息；想接微信只能等系统开放，或用「快捷指令 + 通知」的折中。
-- **读不到网易云 / Spotify 的歌名**：同理，系统只暴露本 App 与 Apple Music 的 `nowPlayingInfo`。歌词页因此自带播放时钟，LRC 时间戳照常同步。
+- **读不到网易云 / Spotify 的歌名**：iOS 只允许通过 `MPMusicPlayerController.systemMusicPlayer` 读自带「音乐」App（Apple Music）的播放状态；第三方播放器不经过这个接口。歌词页因此只对 Apple Music 自动跟随，其它情况退回手填 LRC + 自带时钟。
+- **天气不动 / 显示旧数据**：先确认网络能访问 `api.open-meteo.com`；设置 → 天气里点「刷新天气」。换城市后卡片只认新经纬度的快照，旧城市的数据不会顶上来；断网时会显示「更新失败 · 显示 HH:mm 的数据」。
+- **歌词一直显示未授权**：首次进歌词页会弹媒体库权限；拒绝后去「设置 → 隐私与安全性 → 媒体与 Apple Music」打开。只支持 Apple Music，且需要先在「音乐」App 里播放一首歌。
 - **怎么换小组件排列**：在小组件页上下滑；也可以设置 → 小组件 → 排列，直接选下次进入时停在哪一套。
 - **照片存哪了**：`Application Support/ipdw-photos/`，只保留最新一张，删 App 即清空，不会上传。
 - **怎么确认真跑在 120Hz**：真机（Pro 系列）打开「开发者 → 图形 HUD」或看 Xcode 的 Core Animation FPS；普通屏就是 60Hz，逻辑帧率一致。
@@ -183,12 +192,12 @@ xcodegen generate       # 会用 project.yml 重新生成 ipdw.xcodeproj
 
 ---
 
-预览页（Windows 也能看）：直接用浏览器打开 `preview/index.html`，点屏幕出控制条，可切表盘、配色、秒数、12/24 小时制；右上角齿轮能打开设置页 mock。也可以用参数直接跳到某个状态：
+预览页（Windows 也能看）：直接用浏览器打开 `preview/index.html`，点屏幕出控制条，可切表盘、配色、秒数、12/24 小时制；右上角齿轮能打开设置页 mock。天气与歌词在预览里是静态示意，真实数据由 App 联网获取。也可以用参数直接跳到某个状态：
 
 ```
 index.html?face=digital|flip|analog|world
           &page=clock|widgets|photo|lyrics   # 四页
-          &stack=0|1|2|3                     # 小组件排列
+          &left=0..6&right=0..6              # 小组件左右栏各停在哪一个
           &banner=1|msg                      # 顶部横幅（通知 / 信息）
           &theme=曜白|琥珀|夜红|薄荷|冰蓝|紫雾
           &mode=dark|light                   # 深色 / 浅色

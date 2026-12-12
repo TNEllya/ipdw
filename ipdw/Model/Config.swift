@@ -1,4 +1,4 @@
-﻿//
+//
 //  Config.swift
 //  ipdw
 //
@@ -179,11 +179,21 @@ struct Config: Codable, Equatable {
     /// 照片页 / 图片小组件用的文件名（存在 Application Support）
     var photoName: String? = nil
 
-    /// 歌词原文（LRC 或纯文本）
+    /// 歌词原文（LRC 或纯文本），作为系统播放器匹配不到歌词时的兜底
     var lyrics: String = ""
 
-    /// 天气小组件显示的温度文字（WeatherKit 需要付费账号，这里先手填）
-    var weatherText: String = "--°"
+    /// 歌词页跟随系统「音乐」App（Apple Music）的播放进度
+    var lyricsFollow: Bool = true
+
+    /// 天气位置：Open-Meteo geocoding 的结果
+    var weatherPlace: String = "北京"
+    var weatherLatitude: Double = 39.9042
+    var weatherLongitude: Double = 116.4074
+
+    /// 天气刷新的依赖键，位置一变就取消旧请求、重新拉取
+    var weatherKey: String {
+        "\(weatherPlace)|\(weatherLatitude)|\(weatherLongitude)"
+    }
 
     /// 顶部通知横幅
     var showBanners: Bool = true
@@ -197,7 +207,11 @@ struct Config: Codable, Equatable {
         case face, theme, appearance
         case showSeconds, use24Hour, showDate, showWeekday, showBattery
         case keepAwake, dimOpacity, oledGuard, scale, worldCities
-        case page, widgetLeft, widgetRight, photoName, lyrics, weatherText, showBanners, showPageDots
+        case page, widgetLeft, widgetRight, photoName, lyrics, lyricsFollow
+        case weatherPlace, weatherLatitude, weatherLongitude
+        case showBanners, showPageDots
+        /// v0.5 及更早版本的天气文字字段，仅出现在旧存档里，读取时忽略
+        case weatherText
         /// v0.2 及更早版本的字段名，仅用于兼容读取
         case pixelShift
     }
@@ -230,7 +244,10 @@ struct Config: Codable, Equatable {
         widgetRight = try c.decodeIfPresent(Int.self, forKey: .widgetRight) ?? fallback.widgetRight
         photoName = try c.decodeIfPresent(String.self, forKey: .photoName) ?? fallback.photoName
         lyrics = try c.decodeIfPresent(String.self, forKey: .lyrics) ?? fallback.lyrics
-        weatherText = try c.decodeIfPresent(String.self, forKey: .weatherText) ?? fallback.weatherText
+        lyricsFollow = try c.decodeIfPresent(Bool.self, forKey: .lyricsFollow) ?? fallback.lyricsFollow
+        weatherPlace = try c.decodeIfPresent(String.self, forKey: .weatherPlace) ?? fallback.weatherPlace
+        weatherLatitude = try c.decodeIfPresent(Double.self, forKey: .weatherLatitude) ?? fallback.weatherLatitude
+        weatherLongitude = try c.decodeIfPresent(Double.self, forKey: .weatherLongitude) ?? fallback.weatherLongitude
         showBanners = try c.decodeIfPresent(Bool.self, forKey: .showBanners) ?? fallback.showBanners
         showPageDots = try c.decodeIfPresent(Bool.self, forKey: .showPageDots) ?? fallback.showPageDots
     }
@@ -257,7 +274,10 @@ struct Config: Codable, Equatable {
         try c.encode(widgetRight, forKey: .widgetRight)
         try c.encodeIfPresent(photoName, forKey: .photoName)
         try c.encode(lyrics, forKey: .lyrics)
-        try c.encode(weatherText, forKey: .weatherText)
+        try c.encode(lyricsFollow, forKey: .lyricsFollow)
+        try c.encode(weatherPlace, forKey: .weatherPlace)
+        try c.encode(weatherLatitude, forKey: .weatherLatitude)
+        try c.encode(weatherLongitude, forKey: .weatherLongitude)
         try c.encode(showBanners, forKey: .showBanners)
         try c.encode(showPageDots, forKey: .showPageDots)
     }

@@ -3,8 +3,9 @@
 //  ipdw
 //
 //  水平分页：时钟 → 小组件 → 照片 → 歌词，左右滑切换。
-//  用系统 TabView 的 page 样式：滑动由 UIKit 滚动层驱动，稳定 60/120Hz；
-//  每页外面套一层 BurnInLayer，只对当前可见页做防烧屏微动。
+//  用自写的 HorizontalPager（纯 SwiftUI 拖拽 + 方向仲裁），不再用 TabView(.page)：
+//  系统的 UIScrollView 分页会按速度预测翻页，纵滑时容易被横向抖动带跑。
+//  四页全部常驻，歌词页的引擎 / 匹配状态不会因为翻页被销毁。
 //
 
 import SwiftUI
@@ -16,37 +17,44 @@ struct StandByPager: View {
     @Binding var rightIndex: Int
     let onTap: () -> Void
 
+    /// 水平分页与小组件页的纵向分页共用，保证一次手势只锁一个方向
+    @State private var arbiter = AxisArbiter()
+
     private var scale: CGFloat { CGFloat(config.scale) }
 
-    var body: some View {
-        TabView(selection: $page) {
-            BurnInLayer(enabled: config.oledGuard, scale: scale) {
-                ClockPage(config: config)
-            }
-            .tag(PageKind.clock)
-
-            BurnInLayer(enabled: config.oledGuard, scale: scale) {
-                WidgetsPage(config: config, leftIndex: $leftIndex, rightIndex: $rightIndex)
-            }
-            .tag(PageKind.widgets)
-
-            BurnInLayer(enabled: config.oledGuard, scale: scale) {
-                PhotoPage(config: config)
-            }
-            .tag(PageKind.photo)
-
-            BurnInLayer(enabled: config.oledGuard, scale: scale) {
-                LyricsPage(config: config)
-            }
-            .tag(PageKind.lyrics)
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .onChange(of: page) { _, _ in
-            Haptics.soft()
-        }
-        .simultaneousGesture(
-            TapGesture().onEnded { onTap() }
+    private var pageIndex: Binding<Int> {
+        Binding(
+            get: { page.index },
+            set: { page = PageKind.at($0) }
         )
+    }
+
+    var body: some View {
+        HorizontalPager(count: PageKind.allCases.count,
+                        index: pageIndex,
+                        arbiter: arbiter,
+                        onTap: onTap) { i in
+            BurnInLayer(enabled: config.oledGuard, scale: scale) {
+                pageContent(PageKind.at(i))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pageContent(_ kind: PageKind) -> some View {
+        switch kind {
+        case .clock:
+            ClockPage(config: config)
+        case .widgets:
+            WidgetsPage(config: config,
+                        leftIndex: $leftIndex,
+                        rightIndex: $rightIndex,
+                        arbiter: arbiter)
+        case .photo:
+            PhotoPage(config: config)
+        case .lyrics:
+            LyricsPage(config: config, active: page == .lyrics)
+        }
     }
 }
 

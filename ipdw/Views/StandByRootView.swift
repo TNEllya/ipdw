@@ -17,6 +17,8 @@ struct StandByRootView: View {
     @State private var chromeVisible = true
     @State private var showSettings = false
 
+    private let weather = WeatherService.shared
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -58,6 +60,22 @@ struct StandByRootView: View {
                 chromeVisible = false
             }
         }
+        .task(id: settings.config.weatherKey) {
+            // 进前台先补一次，之后每 15 分钟更新；换城市会取消旧任务重新来
+            await refreshWeather()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15 * 60 * 1_000_000_000)
+                if Task.isCancelled { break }
+                await refreshWeather()
+            }
+        }
+    }
+
+    @MainActor
+    private func refreshWeather() async {
+        await weather.refresh(place: settings.config.weatherPlace,
+                              latitude: settings.config.weatherLatitude,
+                              longitude: settings.config.weatherLongitude)
     }
 
     // MARK: - 浮层

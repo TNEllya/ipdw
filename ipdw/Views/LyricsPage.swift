@@ -2,53 +2,70 @@
 //  LyricsPage.swift
 //  ipdw
 //
-//  歌词页：LRC 歌词 + 自带播放时钟，随行高亮并自动滚动。
-//  如果系统能读到「正在播放」，顶部会显示曲名 / 歌手，进度优先用系统时间。
+//  歌词页。默认跟随 iOS 自带「音乐」App（Apple Music）：读当前歌曲、歌手、时长与
+//  播放进度，再从 LRCLIB 自动匹配 LRC 歌词。匹配不到、没授权或干脆没在播歌时，
+//  退回设置里手填的歌词和本页自带时钟。
 //
 
 import SwiftUI
-import Combine
+import Foundation
+import MediaPlayer
 
 struct LyricsPage: View {
     let config: Config
+    /// 只有当前页可见时才跑计时器 / 请求媒体库权限
+    let active: Bool
 
     @Environment(\.colorScheme) private var scheme
 
     @StateObject private var engine = LyricsEngine()
-    @StateObject private var nowPlaying = NowPlaying()
+    @StateObject private var provider = LyricsProvider()
+    @ObservedObject private var player = NowPlayingService.shared
 
-    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    @State private var matched: [LyricLine] = []
+    @State private var matchedKey = ""
 
     private var tint: Color { config.theme.tint(for: scheme) }
+    private var follow: Bool { config.lyricsFollow }
 
     var body: some View {
-        TimelineView(.periodic(from: Date(), by: 1)) { context in
+        TimelineView(.periodic(from: Date(), by: active ? 0.5 : 3600)) { context in
             content(at: context.date)
         }
         .onAppear {
             engine.load(config.lyrics)
-            nowPlaying.refresh()
+            player.setActive(active)
+            if active {
+                player.requestAccess()
+            }
+        }
+        .onChange(of: active) { _, isActive in
+            player.setActive(isActive)
+            if isActive {
+                player.requestAccess()
+            }
         }
         .onChange(of: config.lyrics) { _, raw in
             engine.load(raw)
         }
-        .onReceive(ticker) { _ in
-            nowPlaying.refresh()
+        .task(id: matchKey) {
+            await matchLyrics()
         }
     }
 
     // MARK: - 主体
 
     private func content(at date: Date) -> some View {
-        let current = engine.currentIndex(at: date)
+        let lines = activeLines
         let elapsed = elapsedTime(at: date)
+        let current = currentIndex(in: lines, at: elapsed)
 
         return VStack(spacing: 0) {
             header(elapsed: elapsed)
                 .padding(.horizontal, 34)
                 .padding(.top, 22)
 
-            lyricList(current: current)
+            lyricList(lines: lines, current: current)
                 .frame(maxHeight: .infinity)
 
             footer(elapsed: elapsed)
@@ -79,17 +96,21 @@ struct LyricsPage: View {
         .foregroundStyle(tint)
     }
 
-    private func lyricList(current: Int) -> some View {
+    private func lyricList(lines: [LyricLine], current: Int) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
-                    if engine.lines.isEmpty {
-                        Text("还没有歌词。\n去设置里粘贴 LRC（带 [mm:ss] 会逐句同步），或者纯文本按每行 4 秒推进。")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(tint.opacity(0.38))
-                            .padding(.top, 30)
+                    if lines.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(emptyTitle)
+                                .font(.system(size: 14, weight: .semibold))
+                            Text(emptyHint)
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(tint.opacity(0.38))
+                        .padding(.top, 30)
                     } else {
-                        ForEach(engine.lines) { line in
+                        ForEach(lines) { line in
                             Text(line.text.isEmpty ? "·" : line.text)
                                 .font(.system(size: line.id == current ? 30 : 20,
                                               weight: line.id == current ? .semibold : .regular))
@@ -126,54 +147,124 @@ struct LyricsPage: View {
                 }
             }
             .frame(height: 3)
-            .animation(.linear(duration: 1), value: elapsed)
+            .animation(.linear(duration: 0.5), value: elapsed)
 
             HStack(spacing: 12) {
-                Button {
-                    engine.toggle()
-                    Haptics.light()
-                } label: {
-                    Image(systemName: engine.isRunning ? "pause.fill" : "play.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 34, height: 26)
+                if follow && player.hasTrack {
+                    controlButton("backward.fill") { player.previous() }
+                    controlButton(player.isPlaying ? "pause.fill" : "play.fill") {
+                        player.togglePlayPause()
+                    }
+                    controlButton("forward.fill") { player.next() }
+                } else {
+                    controlButton(engine.isRunning ? "pause.fill" : "play.fill") {
+                        engine.toggle()
+                    }
+                    controlButton("arrow.counterclockwise") {
+                        engine.reset()
+                    }
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    engine.reset()
-                    Haptics.light()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 34, height: 26)
-                }
-                .buttonStyle(.plain)
 
                 Spacer()
 
-                Text(engine.isRunning ? "跟随中" : "点播放开始跟词")
+                Text(statusText)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(tint.opacity(0.30))
+                    .lineLimit(1)
             }
             .foregroundStyle(tint.opacity(0.70))
         }
     }
 
+    private func controlButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            Haptics.light()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 34, height: 26)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 匹配
+
+    /// 曲目一变就重新匹配；播放进度变化不会改变这个 key。
+    private var matchKey: String {
+        guard active else { return "inactive" }
+        guard follow, player.hasTrack else { return "manual" }
+        let seconds = player.duration.isFinite ? Int(player.duration.rounded()) : 0
+        return "\(player.title)|\(player.artist)|\(seconds)"
+    }
+
+    @MainActor
+    private func matchLyrics() async {
+        guard active else { return }
+        let key = matchKey
+        guard follow, player.hasTrack else {
+            matched = []
+            matchedKey = key
+            return
+        }
+
+        // 换歌时先清掉上一首的歌词，避免新歌开头短暂显示旧歌词
+        if key != matchedKey {
+            matched = []
+            matchedKey = key
+        }
+
+        let result = await provider.load(title: player.title,
+                                         artist: player.artist,
+                                         album: player.album,
+                                         duration: player.duration)
+        guard !Task.isCancelled, key == matchKey else { return }
+        matched = result?.lines ?? []
+    }
+
     // MARK: - 计算
 
+    private var activeLines: [LyricLine] {
+        if follow, player.hasTrack {
+            if provider.status == .instrumental { return [] }
+            if !matched.isEmpty { return matched }
+        }
+        return engine.lines
+    }
+
     private func elapsedTime(at date: Date) -> Double {
-        if nowPlaying.hasTrack, nowPlaying.elapsed > 0 {
-            return nowPlaying.elapsed
+        if follow, player.hasTrack {
+            return player.elapsed
         }
         return engine.elapsed(at: date)
     }
 
+    private func currentIndex(in lines: [LyricLine], at time: Double) -> Int {
+        guard !lines.isEmpty else { return -1 }
+        var index = -1
+        for (offset, line) in lines.enumerated() {
+            if line.time <= time + 0.15 {
+                index = offset
+            } else {
+                break
+            }
+        }
+        return index
+    }
+
+    private var totalDuration: Double {
+        if follow, player.hasTrack, player.duration > 0 {
+            return player.duration
+        }
+        if let last = activeLines.last {
+            return max(last.time + 4, 1)
+        }
+        return max(engine.totalDuration, 1)
+    }
+
     private func progress(_ elapsed: Double) -> CGFloat {
-        let total = nowPlaying.hasTrack && nowPlaying.duration > 0
-            ? nowPlaying.duration
-            : engine.totalDuration
-        guard total > 0 else { return 0 }
-        return CGFloat(max(0, min(1, elapsed / total)))
+        guard totalDuration > 0 else { return 0 }
+        return CGFloat(max(0, min(1, elapsed / totalDuration)))
     }
 
     private func timeText(_ elapsed: Double) -> String {
@@ -182,21 +273,73 @@ struct LyricsPage: View {
     }
 
     private var titleText: String {
-        nowPlaying.hasTrack ? nowPlaying.title : "歌词"
+        if follow, player.hasTrack { return player.title }
+        return "歌词"
     }
 
     private var subtitleText: String {
-        if nowPlaying.hasTrack {
-            return nowPlaying.artist.isEmpty ? "正在播放" : nowPlaying.artist
+        if follow, player.hasTrack {
+            if !player.artist.isEmpty { return player.artist }
+            if !player.album.isEmpty { return player.album }
+            return "正在播放"
         }
         return engine.lines.isEmpty ? "未填歌词" : "已载入 \(engine.lines.count) 行"
+    }
+
+    private var statusText: String {
+        if !follow {
+            return engine.isRunning ? "手动歌词 · 跟随中" : "手动歌词 · 点播放开始"
+        }
+
+        if !player.hasTrack {
+            switch player.authorization {
+            case .denied, .restricted:
+                return "未授权读取媒体库 · 去系统设置里允许"
+            default:
+                return "在「音乐」App 里播放一首歌"
+            }
+        }
+
+        if provider.status == .instrumental {
+            return "纯音乐，没有歌词"
+        }
+        if matched.isEmpty, !engine.lines.isEmpty {
+            return "\(provider.status.text) · 显示手填歌词"
+        }
+        return provider.status.text
+    }
+
+    private var emptyTitle: String {
+        if follow, player.hasTrack, provider.status == .loading {
+            return "正在匹配歌词…"
+        }
+        if follow, player.hasTrack, provider.status == .instrumental {
+            return "纯音乐"
+        }
+        if follow, player.hasTrack {
+            return "没有匹配到歌词"
+        }
+        return "还没有歌词"
+    }
+
+    private var emptyHint: String {
+        if follow, player.hasTrack, provider.status == .instrumental {
+            return "LRCLIB 把这首歌标记为纯音乐，没有歌词可显示。"
+        }
+        if follow, player.hasTrack, provider.status == .failed {
+            return "网络异常，歌词没取到。可以重试，或在设置里贴一份 LRC 兜底。"
+        }
+        if follow, player.hasTrack {
+            return "LRCLIB 没有收录这首歌。可以在设置里贴一份 LRC，作为这首歌的兜底。"
+        }
+        return "去设置里粘贴 LRC（带 [mm:ss] 会逐句同步），或者纯文本按每行 4 秒推进。"
     }
 }
 
 #Preview {
     ZStack {
         Color.black.ignoresSafeArea()
-        LyricsPage(config: Config())
+        LyricsPage(config: Config(), active: true)
     }
     .preferredColorScheme(.dark)
 }
